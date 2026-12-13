@@ -1,0 +1,135 @@
+@import '@fontsource-variable/literata';
+@import '@fontsource-variable/schibsted-grotesk';
+@import 'tailwindcss';
+
+/*
+ * NoteP tasarım token'ları
+ * Konu: çalışma masası — serin kağıt, mavi-siyah mürekkep, dolma kalem mavisi
+ * ve tek vurgu olarak fosforlu kalem sarısı.
+ */
+@theme {
+  /* Renkler */
+  --color-paper: #eef0e9;        /* uygulama zemini */
+  --color-sheet: #fbfcf8;        /* okunabilir yüzey (kartlar, formlar) */
+  --color-sheet-sunk: #e4e7de;   /* gömülü alanlar, skeleton */
+  --color-rule: #d3d8cc;         /* cetvel çizgisi, kenarlıklar */
+  --color-rule-strong: #b7beb0;
+  --color-ink: #1a2130;          /* ana metin */
+  --color-graphite: #5e6573;     /* ikincil metin */
+  --color-pencil: #8a909b;       /* yer tutucu, pasif */
+  --color-quink: #2846c4;        /* birincil aksiyon */
+  --color-quink-deep: #1d3496;
+  --color-quink-wash: #e3e8f8;
+  --color-marker: #e6f05a;       /* fosforlu kalem — seçim & odak */
+  --color-marker-soft: #f2f7a8;
+  --color-danger: #b4232c;
+  --color-danger-wash: #f7e4e2;
+  --color-ok: #2f7a4b;
+
+  /* Tipografi */
+  --font-serif: 'Literata Variable', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* Tip ölçeği (1.25 oranlı, 16px taban) */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.1rem;
+  --text-display: 2.75rem;
+  --text-display--line-height: 1.08;
+  --text-display--letter-spacing: -0.02em;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.012em;
+
+  /* Yarıçaplar: hiyerarşiye göre farklı */
+  --radius-chip: 999px;
+  --radius-control: 0.5rem;
+  --radius-sheet: 0.875rem;
+
+  /* Gölgeler: kağıdın masaya değdiği hissi */
+  --shadow-sheet: 0 1px 0 rgb(26 33 48 / 0.06), 0 0 0 1px rgb(26 33 48 / 0.06);
+  --shadow-lift: 0 18px 40px -18px rgb(26 33 48 / 0.35), 0 0 0 1px rgb(26 33 48 / 0.08);
+
+  --animate-spin-slow: spin 0.8s linear infinite;
+
+  @keyframes modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    font-size: 1rem;
+    line-height: 1.5;
+    min-height: 100dvh;
+  }
+
+  ::selection {
+    background: var(--color-marker);
+    color: var(--color-ink);
+  }
+
+  /* Klavye odağı: fosforlu kalem çerçevesi + mürekkep kontur */
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px var(--color-marker);
+    border-radius: var(--radius-control);
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@layer components {
+  /* Uzun not okuma metni: serif, 70ch satır, rahat satır aralığı */
+  .prose-note {
+    font-family: var(--font-serif);
+    font-size: 1.0625rem;
+    line-height: 1.75;
+    max-width: 70ch;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Fosforlu kalem vuruşu: metnin alt yarısına çekilmiş işaret */
+  .marker-stroke {
+    background-image: linear-gradient(
+      100deg,
+      transparent 0.2em,
+      var(--color-marker) 0.35em,
+      var(--color-marker) calc(100% - 0.4em),
+      transparent calc(100% - 0.15em)
+    );
+    background-size: 100% 0.62em;
+    background-position: 0 88%;
+    background-repeat: no-repeat;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
