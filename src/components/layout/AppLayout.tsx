@@ -178,7 +178,7 @@ function TabLink({ item }: { item: NavItem }) {
           <span
             className={cn(
               'grid h-7 w-12 place-items-center rounded-chip transition-colors',
-              isActive && 'bg-marker',
+              isActive && 'bg-marker text-marker-ink',
             )}
           >
             <Icon className="size-5" strokeWidth={isActive ? 2.25 : 1.75} />

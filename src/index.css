@@ -127,6 +127,18 @@
     background-position: 0 88%;
     background-repeat: no-repeat;
   }
+
+  :root[data-theme='dark'] .marker-stroke {
+    background-image: linear-gradient(
+      100deg,
+      transparent 0.15em,
+      rgb(216 228 76 / 0.32) 0.3em,
+      rgb(216 228 76 / 0.32) calc(100% - 0.35em),
+      transparent calc(100% - 0.15em)
+    );
+    background-size: 100% 0.55em;
+    background-position: 0 90%;
+  }
 }
 
 /* Gece Çalışma Masası teması */
