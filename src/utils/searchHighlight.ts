@@ -1,11 +1,49 @@
 /**
- * Türkçe duyarlı arama kesiti (snippet) ve vurgulama yardımcıları.
+ * Türkçe duyarlı arama kesiti (snippet), filtreleme, sıralama ve vurgulama yardımcıları.
  */
+
+import type { PageResponse } from '@/types/api';
+
+export type NoteSortBy = 'newest' | 'oldest' | 'title-asc' | 'title-desc';
 
 export type HighlightSegment = {
   text: string;
   match: boolean;
 };
+
+/**
+ * Notları Türkçe karakter duyarlı şekilde başlık, içerik ve (opsiyonel) yazar adında filtreler.
+ */
+export function filterPagesByQuery(
+  pages: PageResponse[],
+  query: string,
+  options: { includeOwner?: boolean } = {},
+): PageResponse[] {
+  const normalized = query.trim().toLocaleLowerCase('tr-TR');
+  if (!normalized) return pages;
+
+  const { includeOwner = false } = options;
+  return pages.filter(
+    (p) =>
+      p.title.toLocaleLowerCase('tr-TR').includes(normalized) ||
+      p.content.toLocaleLowerCase('tr-TR').includes(normalized) ||
+      (includeOwner && (p.ownerName ?? '').toLocaleLowerCase('tr-TR').includes(normalized)),
+  );
+}
+
+/**
+ * Notları seçili sıralama ölçütüne göre yeni bir dizide sıralar.
+ */
+export function sortPages(pages: PageResponse[], sortBy: NoteSortBy): PageResponse[] {
+  const sorted = [...pages];
+  sorted.sort((a, b) => {
+    if (sortBy === 'newest') return b.id - a.id;
+    if (sortBy === 'oldest') return a.id - b.id;
+    if (sortBy === 'title-asc') return a.title.localeCompare(b.title, 'tr-TR');
+    return b.title.localeCompare(a.title, 'tr-TR');
+  });
+  return sorted;
+}
 
 /**
  * Metni `query` eşleşmelerine göre parçalara böler (Türkçe büyük/küçük harf duyarsız).

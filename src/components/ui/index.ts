@@ -6,3 +6,4 @@ export { Modal, type ModalProps } from './Modal';
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export { Spinner, Skeleton, FullScreenLoader } from './Spinner';
 export { EmptyState, ErrorState } from './States';
+export { SearchInput, type SearchInputProps } from './SearchInput';

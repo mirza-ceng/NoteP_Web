@@ -335,8 +335,6 @@ export function AssistantPage() {
             <Button
               type="submit"
               disabled={!input.trim() || session.isSending || isLoadingMessages}
-              loading={session.isSending}
-              loadingText="Gönderiliyor"
               leadingIcon={<SendHorizontal className="size-4" />}
             >
               Gönder

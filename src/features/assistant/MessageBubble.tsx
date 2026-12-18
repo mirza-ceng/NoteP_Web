@@ -13,12 +13,12 @@ export function MessageBubble({ message }: { message: UiChatMessage }) {
   if (isUser) {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-sheet rounded-br-sm bg-ink px-4 py-3 text-sheet shadow-sheet sm:max-w-[75%] sm:px-5">
+        <div className="max-w-[85%] rounded-sheet rounded-br-sm bg-user-bubble px-4 py-3 text-user-bubble-text shadow-sheet sm:max-w-[75%] sm:px-5">
           <p className="text-[0.95rem] leading-relaxed whitespace-pre-wrap break-words">
             {message.content}
           </p>
           {timeText && (
-            <p className="mt-1.5 text-right text-[0.72rem] text-sheet/60 tabular-nums">
+            <p className="mt-1.5 text-right text-[0.72rem] text-user-bubble-text/65 tabular-nums">
               {timeText}
             </p>
           )}

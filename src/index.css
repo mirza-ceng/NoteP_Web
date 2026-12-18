@@ -26,6 +26,8 @@
   --color-danger: #b4232c;
   --color-danger-wash: #f7e4e2;
   --color-ok: #2f7a4b;
+  --color-user-bubble: #1a2130;
+  --color-user-bubble-text: #fbfcf8;
 
   /* Tipografi */
   --font-serif: 'Literata Variable', 'Iowan Old Style', Georgia, serif;
@@ -146,6 +148,8 @@
   --color-danger: #f06a73;
   --color-danger-wash: #3b1d24;
   --color-ok: #52c17e;
+  --color-user-bubble: #2a3f7a;
+  --color-user-bubble-text: #f3f6fc;
   --shadow-sheet: 0 1px 0 rgb(0 0 0 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.06);
   --shadow-lift: 0 18px 40px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.08);
 }

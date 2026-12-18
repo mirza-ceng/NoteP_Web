@@ -715,4 +715,81 @@ describe('Faz 5 — Gruplar ve İşbirlikçi Grup Notları', () => {
     expect(joinedTokens).toEqual(['tok_deeplink_999']);
     expect(joinApp.getPath()).toBe('/groups/15');
   });
+
+  it('grup notlarında başlık, içerik ve yazar (ownerName) araması, sayaç ve sıralama çalışır', async () => {
+    const pages: PageResponse[] = [
+      {
+        id: 10,
+        title: 'Zaman Analizi',
+        content: 'İlk notun içeriği.',
+        groupIds: [20],
+        ownerId: CURRENT_USER.id,
+        ownerName: 'Ayşe Yılmaz',
+      },
+      {
+        id: 22,
+        title: 'Algoritma Tasarımı',
+        content: `${'Giriş paragrafı '.repeat(12)}Dinamik programlama tablosu kullanılır.`,
+        groupIds: [20],
+        ownerId: OTHER_MEMBER.id,
+        ownerName: 'Mehmet Kaya',
+      },
+    ];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request) => {
+        const u = String(url);
+        if (u.endsWith('/api/auth/me')) return json(CURRENT_USER);
+        if (u.endsWith('/api/groups/20')) {
+          return json({
+            id: 20,
+            name: 'Algoritma Grubu',
+            ownerId: CURRENT_USER.id,
+            ownerName: 'Ayşe Yılmaz',
+            members: [asMember(CURRENT_USER, 'OWNER'), asMember(OTHER_MEMBER, 'MEMBER')],
+            pages,
+          } satisfies GroupResponse);
+        }
+        return json({}, 404);
+      }),
+    );
+
+    const app = await mountAuthedApp('/groups/20');
+    await flush();
+
+    const getNoteTitles = () =>
+      Array.from(app.container.querySelectorAll('article h3')).map((el) => el.textContent?.trim());
+
+    // Varsayılan: En yeni (id 22 -> id 10)
+    expect(getNoteTitles()).toEqual(['Algoritma Tasarımı', 'Zaman Analizi']);
+
+    // Sıralamayı Başlık (Z–A) yap
+    const sortSelect = app.container.querySelector<HTMLSelectElement>(
+      'select[aria-label="Grup notlarını sırala"]',
+    )!;
+    await act(async () => {
+      sortSelect.value = 'title-desc';
+      sortSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(getNoteTitles()).toEqual(['Zaman Analizi', 'Algoritma Tasarımı']);
+
+    // Yazar adına göre ara -> yalnızca Mehmet'in notu kalır ve 1 / 2 not görünür
+    const searchInput = app.container.querySelector<HTMLInputElement>(
+      'input[aria-label="Grup notlarında ara"]',
+    )!;
+    await act(async () => {
+      setFieldValue(searchInput, 'Mehmet');
+    });
+    expect(getNoteTitles()).toEqual(['Algoritma Tasarımı']);
+    expect(app.container.textContent).toContain('1 / 2 not');
+    expect(app.container.querySelector('mark')?.textContent).toBe('Mehmet');
+
+    // İçeriğin sonundaki kelimeye göre ara -> kesit açılır ve <mark> vurgulanır
+    await act(async () => {
+      setFieldValue(searchInput, 'programlama');
+    });
+    expect(getNoteTitles()).toEqual(['Algoritma Tasarımı']);
+    expect(app.container.querySelector('mark')?.textContent).toBe('programlama');
+  });
 });

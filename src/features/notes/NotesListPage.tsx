@@ -12,13 +12,13 @@ import {
   Search,
   Trash2,
   Users,
-  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/httpClient';
 import { groupsApi } from '@/api/groupsApi';
 import { pagesApi } from '@/api/pagesApi';
 import { queryKeys } from '@/api/queryKeys';
+import { HighlightedText } from '@/components/HighlightedText';
 import { PageContainer } from '@/components/layout/PageContainer';
 import {
   Badge,
@@ -27,19 +27,23 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorState,
-  Input,
+  SearchInput,
   Skeleton,
 } from '@/components/ui';
 import { useCurrentUser } from '@/features/auth/AuthContext';
 import { chatStore } from '@/features/assistant/chatStore';
 import type { PageResponse } from '@/types/api';
 import { cn } from '@/utils/cn';
-import { buildSearchSnippet, splitBySearchQuery } from '@/utils/searchHighlight';
+import {
+  buildSearchSnippet,
+  filterPagesByQuery,
+  sortPages,
+  type NoteSortBy,
+} from '@/utils/searchHighlight';
 import { attachmentSessionStore } from './attachmentSessionStore';
 import type { PageLocationState } from './useResolvedPage';
 
 type NoteViewMode = 'grid' | 'list';
-type NoteSortBy = 'newest' | 'oldest' | 'title-asc' | 'title-desc';
 
 const VIEW_STORAGE_KEY = 'notep_notes_view';
 const SORT_STORAGE_KEY = 'notep_notes_sort';
@@ -131,30 +135,16 @@ export function NotesListPage() {
   });
 
   const pages = pagesQuery.data ?? [];
-  const normalizedQuery = search.trim().toLocaleLowerCase('tr-TR');
+  const trimmedQuery = search.trim();
 
   const filteredAndSortedPages = useMemo(() => {
-    const matched = normalizedQuery
-      ? pages.filter(
-          (p) =>
-            p.title.toLocaleLowerCase('tr-TR').includes(normalizedQuery) ||
-            p.content.toLocaleLowerCase('tr-TR').includes(normalizedQuery),
-        )
-      : pages;
-
-    const sorted = [...matched];
-    sorted.sort((a, b) => {
-      if (sortBy === 'newest') return b.id - a.id;
-      if (sortBy === 'oldest') return a.id - b.id;
-      if (sortBy === 'title-asc') return a.title.localeCompare(b.title, 'tr-TR');
-      return b.title.localeCompare(a.title, 'tr-TR');
-    });
-    return sorted;
-  }, [pages, normalizedQuery, sortBy]);
+    const matched = filterPagesByQuery(pages, trimmedQuery);
+    return sortPages(matched, sortBy);
+  }, [pages, trimmedQuery, sortBy]);
 
   const subtitle = pagesQuery.isSuccess
     ? pages.length > 0
-      ? normalizedQuery
+      ? trimmedQuery
         ? `${filteredAndSortedPages.length} / ${pages.length} not`
         : `${pages.length} not`
       : undefined
@@ -205,26 +195,13 @@ export function NotesListPage() {
       ) : (
         <>
           <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 sm:max-w-md">
-              <Input
-                type="search"
-                aria-label="Notlarda ara"
-                placeholder="Başlık veya içerikte ara…"
-                leadingIcon={<Search />}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  aria-label="Aramayı temizle"
-                  className="absolute inset-y-1.5 right-1.5 grid w-8 place-items-center rounded-control text-graphite hover:bg-sheet-sunk hover:text-ink"
-                >
-                  <X className="size-4" />
-                </button>
-              )}
-            </div>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              ariaLabel="Notlarda ara"
+              placeholder="Başlık veya içerikte ara…"
+              className="sm:max-w-md"
+            />
 
             <div className="flex flex-wrap items-center gap-2">
               <label className="relative inline-flex items-center">
@@ -363,24 +340,6 @@ export function NotesListPage() {
         }}
       />
     </PageContainer>
-  );
-}
-
-function HighlightedText({ text, query }: { text: string; query: string }) {
-  if (!query) return <>{text}</>;
-  const segments = splitBySearchQuery(text, query);
-  return (
-    <>
-      {segments.map((seg, idx) =>
-        seg.match ? (
-          <mark key={idx} className="rounded-[3px] bg-marker/90 px-0.5 text-marker-ink">
-            {seg.text}
-          </mark>
-        ) : (
-          <span key={idx}>{seg.text}</span>
-        ),
-      )}
-    </>
   );
 }
 

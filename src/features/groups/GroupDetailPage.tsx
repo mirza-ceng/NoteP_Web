@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowDownUp,
   ArrowLeft,
   ChevronDown,
   CopyPlus,
@@ -14,6 +15,7 @@ import {
   Paperclip,
   Pencil,
   QrCode,
+  Search,
   Trash2,
   UserMinus,
   UserRound,
@@ -23,6 +25,7 @@ import { toast } from 'sonner';
 import { groupsApi } from '@/api/groupsApi';
 import { getErrorMessage } from '@/api/httpClient';
 import { queryKeys } from '@/api/queryKeys';
+import { HighlightedText } from '@/components/HighlightedText';
 import { PageContainer } from '@/components/layout/PageContainer';
 import {
   Badge,
@@ -31,6 +34,7 @@ import {
   EmptyState,
   ErrorState,
   Modal,
+  SearchInput,
   Skeleton,
 } from '@/components/ui';
 import { useCurrentUser } from '@/features/auth/AuthContext';
@@ -41,6 +45,12 @@ import type {
   GroupResponse,
   PageResponse,
 } from '@/types/api';
+import {
+  buildSearchSnippet,
+  filterPagesByQuery,
+  sortPages,
+  type NoteSortBy,
+} from '@/utils/searchHighlight';
 import { GroupInvitesModal } from './GroupInvitesModal';
 import {
   canChangeMemberRole,
@@ -95,12 +105,27 @@ export function GroupDetailPage() {
   const [expandedMemberId, setExpandedMemberId] = useState<number | null>(null);
   const [updatingRoleUserId, setUpdatingRoleUserId] = useState<number | null>(null);
   const [copyingPageId, setCopyingPageId] = useState<number | null>(null);
+  const [noteSearch, setNoteSearch] = useState('');
+  const [noteSortBy, setNoteSortBy] = useState<NoteSortBy>('newest');
+
+  useEffect(() => {
+    setNoteSearch('');
+    setExpandedMemberId(null);
+  }, [groupId]);
 
   const groupQuery = useQuery({
     queryKey: queryKeys.groups.detail(groupId ?? 0),
     queryFn: ({ signal }) => groupsApi.getGroup(groupId!, signal),
     enabled: groupId !== null,
   });
+
+  const rawPages = groupQuery.data?.pages;
+  const trimmedNoteSearch = noteSearch.trim();
+  const filteredPages = useMemo(() => {
+    const list = rawPages ?? [];
+    const matched = filterPagesByQuery(list, trimmedNoteSearch, { includeOwner: true });
+    return sortPages(matched, noteSortBy);
+  }, [rawPages, trimmedNoteSearch, noteSortBy]);
 
   const leaveMutation = useMutation({
     mutationFn: (id: number) => groupsApi.leaveGroup(id),
@@ -393,7 +418,9 @@ export function GroupDetailPage() {
             <h2 id="group-notes-heading" className="text-xl">
               Grup Notları
             </h2>
-            <span className="text-sm text-graphite tabular-nums">{pages.length} not</span>
+            <span className="text-sm text-graphite tabular-nums">
+              {trimmedNoteSearch ? `${filteredPages.length} / ${pages.length} not` : `${pages.length} not`}
+            </span>
           </div>
 
           {pages.length === 0 ? (
@@ -416,39 +443,83 @@ export function GroupDetailPage() {
               />
             </div>
           ) : (
-            <ul className="space-y-3.5">
-              {pages.map((page) => {
-                const isNoteOwner = page.ownerId === currentUser.id;
-                return (
-                  <li key={page.id}>
-                    <GroupNoteRow
-                      page={page}
-                      groupId={group.id}
-                      isOwner={isNoteOwner}
-                      canModerate={allowModerate && !isNoteOwner}
-                      canFork={!isNoteOwner}
-                      copying={copyingPageId === page.id && copyPageMutation.isPending}
-                      onView={() =>
-                        navigate(`/notes/${page.id}`, {
-                          state: { page, fromGroupId: group.id } satisfies PageLocationState,
-                        })
-                      }
-                      onEdit={() =>
-                        navigate(`/groups/${group.id}/pages/${page.id}/edit`, {
-                          state: { page, fromGroupId: group.id } satisfies PageLocationState,
-                        })
-                      }
-                      onCopy={() => {
-                        if (!copyPageMutation.isPending) {
-                          copyPageMutation.mutate(page.id);
-                        }
-                      }}
-                      onModerateRemove={() => setModeratePageTarget(page)}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                <SearchInput
+                  value={noteSearch}
+                  onChange={setNoteSearch}
+                  ariaLabel="Grup notlarında ara"
+                  placeholder="Başlık, içerik veya yazarda ara…"
+                />
+                <label className="relative inline-flex shrink-0 items-center">
+                  <ArrowDownUp
+                    aria-hidden
+                    className="pointer-events-none absolute left-3 size-3.5 text-graphite"
+                  />
+                  <select
+                    aria-label="Grup notlarını sırala"
+                    value={noteSortBy}
+                    onChange={(e) => setNoteSortBy(e.target.value as NoteSortBy)}
+                    className="h-10 w-full rounded-control bg-sheet pr-3 pl-8 text-sm font-medium text-ink shadow-sheet focus:outline-2 focus:outline-quink sm:w-auto"
+                  >
+                    <option value="newest">En yeni</option>
+                    <option value="oldest">En eski</option>
+                    <option value="title-asc">Başlık (A–Z)</option>
+                    <option value="title-desc">Başlık (Z–A)</option>
+                  </select>
+                </label>
+              </div>
+
+              {filteredPages.length === 0 ? (
+                <div className="rounded-sheet bg-sheet shadow-sheet">
+                  <EmptyState
+                    icon={<Search />}
+                    title="Eşleşen not bulunamadı"
+                    description={`“${trimmedNoteSearch}” aramasıyla eşleşen bir grup notu yok.`}
+                    action={
+                      <Button variant="secondary" onClick={() => setNoteSearch('')}>
+                        Aramayı temizle
+                      </Button>
+                    }
+                  />
+                </div>
+              ) : (
+                <ul className="space-y-3.5">
+                  {filteredPages.map((page) => {
+                    const isNoteOwner = page.ownerId === currentUser.id;
+                    return (
+                      <li key={page.id}>
+                        <GroupNoteRow
+                          page={page}
+                          groupId={group.id}
+                          searchQuery={trimmedNoteSearch}
+                          isOwner={isNoteOwner}
+                          canModerate={allowModerate && !isNoteOwner}
+                          canFork={!isNoteOwner}
+                          copying={copyingPageId === page.id && copyPageMutation.isPending}
+                          onView={() =>
+                            navigate(`/notes/${page.id}`, {
+                              state: { page, fromGroupId: group.id } satisfies PageLocationState,
+                            })
+                          }
+                          onEdit={() =>
+                            navigate(`/groups/${group.id}/pages/${page.id}/edit`, {
+                              state: { page, fromGroupId: group.id } satisfies PageLocationState,
+                            })
+                          }
+                          onCopy={() => {
+                            if (!copyPageMutation.isPending) {
+                              copyPageMutation.mutate(page.id);
+                            }
+                          }}
+                          onModerateRemove={() => setModeratePageTarget(page)}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
           )}
         </section>
 
@@ -743,6 +814,7 @@ export function GroupDetailPage() {
 function GroupNoteRow({
   page,
   groupId,
+  searchQuery,
   isOwner,
   canModerate,
   canFork,
@@ -754,6 +826,7 @@ function GroupNoteRow({
 }: {
   page: PageResponse;
   groupId: number;
+  searchQuery: string;
   isOwner: boolean;
   canModerate: boolean;
   canFork: boolean;
@@ -764,6 +837,9 @@ function GroupNoteRow({
   onModerateRemove: () => void;
 }) {
   const attachmentCount = page.attachments?.length ?? 0;
+  const previewContent = searchQuery
+    ? buildSearchSnippet(page.content, searchQuery)
+    : page.content;
 
   return (
     <article className="rounded-sheet bg-sheet p-5 shadow-sheet transition-shadow hover:shadow-[0_4px_16px_-6px_rgb(26_33_48/0.14),0_0_0_1px_var(--color-rule-strong)] sm:p-6">
@@ -775,11 +851,11 @@ function GroupNoteRow({
             className="group block rounded-control focus-visible:outline-offset-4"
           >
             <h3 className="text-[1.2rem] leading-snug text-ink group-hover:text-quink">
-              {page.title}
+              <HighlightedText text={page.title} query={searchQuery} />
             </h3>
-            {page.content && (
+            {previewContent && (
               <p className="mt-2 line-clamp-2 font-serif text-[0.95rem] leading-[1.65] whitespace-pre-line text-graphite">
-                {page.content}
+                <HighlightedText text={previewContent} query={searchQuery} />
               </p>
             )}
           </Link>
@@ -787,7 +863,9 @@ function GroupNoteRow({
           <div className="mt-3 flex flex-wrap items-center gap-2.5 text-sm text-graphite">
             <span className="inline-flex items-center gap-1.5">
               <UserRound className="size-3.5 text-pencil" />
-              <span>{page.ownerName}</span>
+              <span>
+                <HighlightedText text={page.ownerName} query={searchQuery} />
+              </span>
             </span>
             {isOwner && <Badge tone="quink">Sizin notunuz</Badge>}
             {attachmentCount > 0 && (
