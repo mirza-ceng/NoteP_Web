@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Mail, QrCode } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
@@ -24,6 +24,21 @@ export function LoginPage() {
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [slowWakeHint, setSlowWakeHint] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+
+  useEffect(() => {
+    if (!submitting) {
+      setSlowWakeHint(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowWakeHint(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, [submitting]);
+
+  const handlePasswordKeyEvent = (e: KeyboardEvent<HTMLInputElement>) => {
+    setCapsLockOn(e.getModifierState('CapsLock'));
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -81,7 +96,11 @@ export function LoginPage() {
           leadingIcon={<Mail />}
           placeholder="ornek@universite.edu.tr"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+            if (formError) setFormError(null);
+          }}
           error={errors.email}
         />
         <Input
@@ -91,12 +110,26 @@ export function LoginPage() {
           autoComplete="current-password"
           autoFocus={!!initialEmail}
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.password) setErrors((prev) => ({ ...prev, password: undefined }));
+            if (formError) setFormError(null);
+          }}
+          onKeyUp={handlePasswordKeyEvent}
+          onKeyDown={handlePasswordKeyEvent}
+          hint={!errors.password && capsLockOn ? 'Caps Lock açık.' : undefined}
           error={errors.password}
         />
-        <Button type="submit" size="lg" fullWidth loading={submitting} loadingText="Giriş yapılıyor">
-          Giriş yap
-        </Button>
+        <div className="space-y-2.5">
+          <Button type="submit" size="lg" fullWidth loading={submitting} loadingText="Giriş yapılıyor">
+            Giriş yap
+          </Button>
+          {slowWakeHint && (
+            <p role="status" className="text-center text-xs text-graphite">
+              Sunucu uyanıyor, ilk giriş 20–30 saniye sürebilir…
+            </p>
+          )}
+        </div>
       </form>
     </AuthShell>
   );
