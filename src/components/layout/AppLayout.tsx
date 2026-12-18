@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Download, LogOut, MessagesSquare, Moon, NotebookPen, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { CircleHelp, Download, LogOut, MessagesSquare, Moon, NotebookPen, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { BrandMark } from '@/components/BrandMark';
+import { GuideModal, hasSeenGuide } from '@/components/GuideModal';
 import { Button, ConfirmDialog } from '@/components/ui';
 import { useAuth, useCurrentUser } from '@/features/auth/AuthContext';
 import { useTheme } from '@/lib/theme';
@@ -23,6 +24,7 @@ export function AppLayout() {
   const { theme, toggleTheme } = useTheme();
   const { canInstall, promptInstall } = usePwaInstall();
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(() => !hasSeenGuide());
   const fullName = `${user.name} ${user.surName}`.trim();
   const isDark = theme === 'dark';
 
@@ -58,6 +60,15 @@ export function AppLayout() {
               <span>Uygulamayı Yükle</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            className="flex w-full items-center gap-3 rounded-control px-3 py-2 text-[0.9375rem] font-medium text-graphite transition-colors hover:bg-sheet-sunk hover:text-ink"
+          >
+            <CircleHelp className="size-[1.125rem]" />
+            <span>Kullanım Rehberi</span>
+          </button>
 
           <button
             type="button"
@@ -111,6 +122,15 @@ export function AppLayout() {
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Kullanım rehberi"
+            title="Kullanım rehberi"
+            onClick={() => setGuideOpen(true)}
+          >
+            <CircleHelp className="size-5" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             aria-label={isDark ? 'Gündüz moduna geç' : 'Gece moduna geç'}
             title={isDark ? 'Gündüz Modu' : 'Gece Modu'}
             onClick={toggleTheme}
@@ -146,6 +166,8 @@ export function AppLayout() {
           ))}
         </ul>
       </nav>
+
+      <GuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       <ConfirmDialog
         open={confirmLogout}

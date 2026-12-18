@@ -680,4 +680,45 @@ describe('Faz 4 — Kişisel Notlar, Not Detayı, Sahiplik ve Dosya Ekleri', () 
     expect(createdPayloads).toEqual([{ title: 'Hızlı Not', content: 'Bir iki üç dört beş' }]);
     expect(app.getPath()).toBe('/notes');
   });
+
+  it('kullanım rehberi ilk girişte bir kez otomatik açılır, sonra yalnızca menüden açılır', async () => {
+    localStorage.removeItem('notep_guide_seen');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request) => {
+        const u = String(url);
+        if (u.endsWith('/api/auth/me')) return json(CURRENT_USER);
+        if (u.endsWith('/api/pages/my-list')) return json([]);
+        if (u.endsWith('/api/groups/my-groups')) return json([]);
+        return json({}, 404);
+      }),
+    );
+
+    const app = await mountAuthedApp('/notes');
+    await flush();
+
+    // 1. İlk giriş: rehber otomatik açık
+    const guide = getOpenDialog(app.container);
+    expect(guide.textContent).toContain('NoteP Kullanım Rehberi');
+
+    // 2. Sekme geçişi: Asistan bölümü
+    await act(async () => {
+      findButtonByText(guide, 'Asistan')!.click();
+    });
+    expect(guide.textContent).toContain('Otomatik RAG');
+
+    // 3. "Anladım" ile kapat -> görüldü olarak işaretlenir
+    await act(async () => {
+      findButtonByText(guide, 'Anladım')!.click();
+    });
+    expect(app.container.querySelector('dialog[open]')).toBeNull();
+    expect(localStorage.getItem('notep_guide_seen')).toBe('1');
+
+    // 4. Menüden tekrar açılabilir
+    await act(async () => {
+      findButtonByText(app.container, 'Kullanım Rehberi')!.click();
+    });
+    expect(getOpenDialog(app.container).textContent).toContain('NoteP Kullanım Rehberi');
+  });
 });

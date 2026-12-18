@@ -48,4 +48,6 @@ if (typeof document === 'undefined') {
 
 beforeEach(() => {
   storage.clear();
+  // Kullanım rehberi ilk girişte otomatik açılır; diğer testleri etkilememesi için görülmüş say.
+  storage.setItem('notep_guide_seen', '1');
 });
