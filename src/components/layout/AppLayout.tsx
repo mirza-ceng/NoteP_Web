@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { LogOut, MessagesSquare, Moon, NotebookPen, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Download, LogOut, MessagesSquare, Moon, NotebookPen, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { BrandMark } from '@/components/BrandMark';
 import { Button, ConfirmDialog } from '@/components/ui';
 import { useAuth, useCurrentUser } from '@/features/auth/AuthContext';
 import { useTheme } from '@/lib/theme';
+import { usePwaInstall } from '@/lib/usePwaInstall';
 import { cn } from '@/utils/cn';
 
 type NavItem = { to: string; label: string; icon: LucideIcon };
@@ -20,6 +21,7 @@ export function AppLayout() {
   const { logout } = useAuth();
   const user = useCurrentUser();
   const { theme, toggleTheme } = useTheme();
+  const { canInstall, promptInstall } = usePwaInstall();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const fullName = `${user.name} ${user.surName}`.trim();
   const isDark = theme === 'dark';
@@ -45,7 +47,18 @@ export function AppLayout() {
           ))}
         </nav>
 
-        <div className="mt-auto space-y-3 border-t border-rule pt-4">
+        <div className="mt-auto space-y-2 border-t border-rule pt-4">
+          {canInstall && (
+            <button
+              type="button"
+              onClick={() => void promptInstall()}
+              className="flex w-full items-center gap-3 rounded-control bg-quink-wash px-3 py-2 text-[0.9375rem] font-medium text-quink-deep transition-colors hover:brightness-95"
+            >
+              <Download className="size-[1.125rem]" />
+              <span>Uygulamayı Yükle</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={toggleTheme}
@@ -84,6 +97,17 @@ export function AppLayout() {
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-rule bg-paper/90 px-4 backdrop-blur lg:hidden">
         <BrandMark />
         <div className="flex items-center gap-1">
+          {canInstall && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Uygulamayı yükle"
+              title="Uygulamayı yükle"
+              onClick={() => void promptInstall()}
+            >
+              <Download className="size-5 text-quink" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
