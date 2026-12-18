@@ -78,7 +78,7 @@ export function AddToGroupModal({
 
   const linkMutation = useMutation({
     mutationFn: (groupId: number) => pagesApi.addPageToGroup(pageId, groupId),
-    onSuccess: (_res, groupId) => {
+    onSuccess: async (_res, groupId) => {
       queryClient.setQueryData<PageResponse[]>(queryKeys.pages.myList, (old) =>
         old
           ? old.map((p) =>
@@ -91,8 +91,10 @@ export function AddToGroupModal({
             )
           : old,
       );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.all, refetchType: 'all' }),
+      ]);
       onLinked?.(groupId);
       toast.success('Not gruba eklendi.');
       onClose();

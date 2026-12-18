@@ -91,9 +91,12 @@ export function NoteFormPage() {
       }
       throw new Error('Geçersiz not kimliği.');
     },
-    onSuccess: (_res, payload) => {
+    onSuccess: async (_res, payload) => {
       if (isCreateMode) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.pages.myList,
+          refetchType: 'all',
+        });
         toast.success('Not oluşturuldu.');
         navigate('/notes', { replace: true });
         return;
@@ -123,12 +126,12 @@ export function NoteFormPage() {
                 }
               : old,
           );
-          void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId) });
-          void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
         }
 
-        void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.groups.all, refetchType: 'all' }),
+        ]);
 
         toast.success('Not güncellendi.');
         if (isGroupEditMode && groupId) {

@@ -38,8 +38,11 @@ export function CreateGroupModal({ open, onClose }: CreateGroupModalProps) {
 
   const createMutation = useMutation({
     mutationFn: groupsApi.createGroup,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.groups.all,
+        refetchType: 'all',
+      });
       toast.success('Grup oluşturuldu.');
       onClose();
     },

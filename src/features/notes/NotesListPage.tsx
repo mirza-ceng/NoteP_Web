@@ -52,14 +52,16 @@ export function NotesListPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (pageId: number) => pagesApi.deletePage(pageId),
-    onSuccess: (_res, pageId) => {
+    onSuccess: async (_res, pageId) => {
       attachmentSessionStore.clearPage(pageId);
       chatStore.removeSelectedPage(pageId);
       queryClient.setQueryData<PageResponse[]>(queryKeys.pages.myList, (old) =>
         old ? old.filter((p) => p.id !== pageId) : old,
       );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.all, refetchType: 'all' }),
+      ]);
       setDeleteTarget(null);
       toast.success('Not silindi.');
     },

@@ -23,9 +23,12 @@ export function JoinByInvitePage() {
 
   const joinMutation = useMutation({
     mutationFn: groupsApi.joinByInvite,
-    onSuccess: (group) => {
+    onSuccess: async (group) => {
       queryClient.setQueryData(queryKeys.groups.detail(group.id), group);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.groups.myGroups,
+        refetchType: 'all',
+      });
       toast.success(`“${group.name}” grubuna katıldınız.`);
       navigate(`/groups/${group.id}`, { replace: true });
     },

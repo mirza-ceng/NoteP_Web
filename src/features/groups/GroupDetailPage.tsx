@@ -104,13 +104,15 @@ export function GroupDetailPage() {
 
   const leaveMutation = useMutation({
     mutationFn: (id: number) => groupsApi.leaveGroup(id),
-    onSuccess: (_res, id) => {
+    onSuccess: async (_res, id) => {
       queryClient.setQueryData<GroupResponse[]>(queryKeys.groups.myGroups, (old) =>
         old ? old.filter((g) => g.id !== id) : old,
       );
       queryClient.removeQueries({ queryKey: queryKeys.groups.detail(id) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+      ]);
       setConfirmLeaveOpen(false);
       toast.success('Gruptan ayrıldınız.');
       navigate('/groups', { replace: true });
@@ -122,13 +124,15 @@ export function GroupDetailPage() {
 
   const deleteGroupMutation = useMutation({
     mutationFn: (id: number) => groupsApi.deleteGroup(id),
-    onSuccess: (_res, id) => {
+    onSuccess: async (_res, id) => {
       queryClient.setQueryData<GroupResponse[]>(queryKeys.groups.myGroups, (old) =>
         old ? old.filter((g) => g.id !== id) : old,
       );
       queryClient.removeQueries({ queryKey: queryKeys.groups.detail(id) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.all, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+      ]);
       setConfirmDeleteGroupOpen(false);
       setOwnerLeaveBlockedOpen(false);
       toast.success('Grup başarıyla silindi.');
@@ -145,9 +149,11 @@ export function GroupDetailPage() {
     onMutate: ({ userId }) => {
       setUpdatingRoleUserId(userId);
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!) });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!), refetchType: 'all' }),
+      ]);
       toast.success('Üye rolü güncellendi.');
     },
     onError: (error) => {
@@ -160,9 +166,11 @@ export function GroupDetailPage() {
 
   const kickMutation = useMutation({
     mutationFn: (userId: number) => groupsApi.kickMember(groupId!, userId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!) });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!), refetchType: 'all' }),
+      ]);
       setKickTarget(null);
       toast.success('Üye gruptan çıkarıldı.');
     },
@@ -174,9 +182,11 @@ export function GroupDetailPage() {
   const transferMutation = useMutation({
     mutationFn: (newOwnerUserId: number) =>
       groupsApi.transferOwnership(groupId!, newOwnerUserId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!) });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!), refetchType: 'all' }),
+      ]);
       setTransferTarget(null);
       toast.success('Grup kuruculuğu devredildi. Artık Yönetici rolündesiniz.');
     },
@@ -188,10 +198,12 @@ export function GroupDetailPage() {
   const moderateRemovePageMutation = useMutation({
     mutationFn: (pageId: number) =>
       groupsApi.removePageFromGroupByModerator(groupId!, pageId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.pages(groupId!) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!), refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.pages(groupId!), refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+      ]);
       setModeratePageTarget(null);
       toast.success('Not gruptan çıkarıldı.');
     },
@@ -205,8 +217,11 @@ export function GroupDetailPage() {
     onMutate: (pageId) => {
       setCopyingPageId(pageId);
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.pages.myList,
+        refetchType: 'all',
+      });
       toast.success("Not ekleriyle birlikte 'Notlarım' bölümüne kopyalandı.");
     },
     onError: (error) => {

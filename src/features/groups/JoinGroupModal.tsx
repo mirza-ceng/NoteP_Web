@@ -59,8 +59,11 @@ export function JoinGroupModal({ open, onClose, initialTab = 'password' }: JoinG
 
   const joinByPasswordMutation = useMutation({
     mutationFn: groupsApi.joinGroup,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.groups.all,
+        refetchType: 'all',
+      });
       toast.success('Gruba katıldınız.');
       onClose();
     },
@@ -85,9 +88,12 @@ export function JoinGroupModal({ open, onClose, initialTab = 'password' }: JoinG
 
   const joinByInviteMutation = useMutation({
     mutationFn: groupsApi.joinByInvite,
-    onSuccess: (group) => {
+    onSuccess: async (group) => {
       queryClient.setQueryData(queryKeys.groups.detail(group.id), group);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.groups.myGroups,
+        refetchType: 'all',
+      });
       toast.success(`“${group.name}” grubuna katıldınız.`);
       onClose();
       navigate(`/groups/${group.id}`);

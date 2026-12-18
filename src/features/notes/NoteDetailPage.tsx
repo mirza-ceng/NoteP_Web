@@ -63,14 +63,16 @@ export function NoteDetailPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => pagesApi.deletePage(id),
-    onSuccess: (_res, id) => {
+    onSuccess: async (_res, id) => {
       attachmentSessionStore.clearPage(id);
       chatStore.removeSelectedPage(id);
       queryClient.setQueryData<PageResponse[]>(queryKeys.pages.myList, (old) =>
         old ? old.filter((p) => p.id !== id) : old,
       );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.all, refetchType: 'all' }),
+      ]);
       setConfirmDeleteOpen(false);
       toast.success('Not silindi.');
       navigate(locationState?.fromGroupId ? `/groups/${locationState.fromGroupId}` : '/notes', {
@@ -85,7 +87,7 @@ export function NoteDetailPage() {
   const removeFromGroupMutation = useMutation({
     mutationFn: ({ id, groupId }: { id: number; groupId?: number }) =>
       pagesApi.removePageFromGroup(id, groupId),
-    onSuccess: (_res, { id, groupId }) => {
+    onSuccess: async (_res, { id, groupId }) => {
       queryClient.setQueryData<PageResponse[]>(queryKeys.pages.myList, (old) =>
         old
           ? old.map((p) => {
@@ -98,8 +100,10 @@ export function NoteDetailPage() {
             })
           : old,
       );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.all, refetchType: 'all' }),
+      ]);
       toast.success(
         groupId !== undefined ? 'Not belirtilen gruptan çıkarıldı.' : 'Not tüm gruplardan çıkarıldı.',
       );
@@ -112,8 +116,11 @@ export function NoteDetailPage() {
   const copyFromGroupMutation = useMutation({
     mutationFn: ({ groupId, id }: { groupId: number; id: number }) =>
       groupsApi.copyPageFromGroup(groupId, id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.pages.myList,
+        refetchType: 'all',
+      });
       toast.success("Not ekleriyle birlikte 'Notlarım' bölümüne kopyalandı.");
     },
     onError: (error) => {

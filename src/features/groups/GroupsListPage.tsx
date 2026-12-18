@@ -35,13 +35,15 @@ export function GroupsListPage() {
 
   const leaveMutation = useMutation({
     mutationFn: (groupId: number) => groupsApi.leaveGroup(groupId),
-    onSuccess: (_res, groupId) => {
+    onSuccess: async (_res, groupId) => {
       queryClient.setQueryData<GroupResponse[]>(queryKeys.groups.myGroups, (old) =>
         old ? old.filter((g) => g.id !== groupId) : old,
       );
       queryClient.removeQueries({ queryKey: queryKeys.groups.detail(groupId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.groups.all, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList, refetchType: 'all' }),
+      ]);
       setLeaveTarget(null);
       toast.success('Gruptan ayrıldınız.');
     },
