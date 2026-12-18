@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  ChevronDown,
   CopyPlus,
   Crown,
   Eye,
@@ -91,6 +92,7 @@ export function GroupDetailPage() {
   const [kickTarget, setKickTarget] = useState<GroupMemberResponse | null>(null);
   const [transferTarget, setTransferTarget] = useState<GroupMemberResponse | null>(null);
   const [moderatePageTarget, setModeratePageTarget] = useState<PageResponse | null>(null);
+  const [expandedMemberId, setExpandedMemberId] = useState<number | null>(null);
   const [updatingRoleUserId, setUpdatingRoleUserId] = useState<number | null>(null);
   const [copyingPageId, setCopyingPageId] = useState<number | null>(null);
 
@@ -462,6 +464,8 @@ export function GroupDetailPage() {
                 const showRoleSelect = canChangeMemberRole(myRole, member, currentUser.id);
                 const showTransfer = canTransferOwnership(myRole, member, currentUser.id);
                 const showKick = canKickMember(myRole, member, currentUser.id);
+                const hasMemberActions = showRoleSelect || showTransfer || showKick;
+                const isExpanded = hasMemberActions && expandedMemberId === member.id;
                 const isUpdatingRole =
                   updatingRoleUserId === member.id && updateRoleMutation.isPending;
 
@@ -489,10 +493,27 @@ export function GroupDetailPage() {
                           {member.eMail}
                         </p>
                       </div>
+
+                      {hasMemberActions && (
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-label={`${fullName} üye işlemlerini ${isExpanded ? 'gizle' : 'göster'}`}
+                          title={isExpanded ? 'İşlemleri gizle' : 'Üye işlemleri'}
+                          onClick={() =>
+                            setExpandedMemberId((prev) => (prev === member.id ? null : member.id))
+                          }
+                          className="grid size-8 shrink-0 place-items-center rounded-control text-graphite transition-colors hover:bg-sheet-sunk hover:text-ink"
+                        >
+                          <ChevronDown
+                            className={`size-4 transition-transform duration-150 ${isExpanded ? 'rotate-180 text-ink' : ''}`}
+                          />
+                        </button>
+                      )}
                     </div>
 
-                    {(showRoleSelect || showTransfer || showKick) && (
-                      <div className="flex flex-wrap items-center gap-2 pl-12">
+                    {isExpanded && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-control bg-sheet-sunk/65 px-2.5 py-2">
                         {showRoleSelect && (
                           <select
                             aria-label={`${fullName} rolünü değiştir`}

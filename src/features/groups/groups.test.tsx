@@ -567,7 +567,16 @@ describe('Faz 5 — Gruplar ve İşbirlikçi Grup Notları', () => {
       findButtonByText(blockedDialog, 'Üyelere Dön')!.click();
     });
 
-    // 2. Üye rolünü ADMIN olarak güncelle
+    // 2. Üye işlemleri okuna tıklayıp rolünü ADMIN olarak güncelle
+    expect(
+      app.container.querySelector('select[aria-label="Mehmet Kaya rolünü değiştir"]'),
+    ).toBeNull();
+    const expandMemberBtn = app.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Mehmet Kaya üye işlemlerini göster"]',
+    )!;
+    await act(async () => {
+      expandMemberBtn.click();
+    });
     const roleSelect = app.container.querySelector<HTMLSelectElement>(
       'select[aria-label="Mehmet Kaya rolünü değiştir"]',
     )!;

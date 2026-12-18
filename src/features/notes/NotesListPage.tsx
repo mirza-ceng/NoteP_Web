@@ -21,6 +21,7 @@ import {
 import { useCurrentUser } from '@/features/auth/AuthContext';
 import { chatStore } from '@/features/assistant/chatStore';
 import type { PageResponse } from '@/types/api';
+import { buildSearchSnippet, splitBySearchQuery } from '@/utils/searchHighlight';
 import { attachmentSessionStore } from './attachmentSessionStore';
 import type { PageLocationState } from './useResolvedPage';
 
@@ -129,30 +130,28 @@ export function NotesListPage() {
         </div>
       ) : (
         <>
-          {(pages.length >= 3 || search.length > 0) && (
-            <div className="mb-6 flex items-center gap-2">
-              <div className="relative max-w-md flex-1">
-                <Input
-                  type="search"
-                  aria-label="Notlarda ara"
-                  placeholder="Başlık veya içerikte ara…"
-                  leadingIcon={<Search />}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch('')}
-                    aria-label="Aramayı temizle"
-                    className="absolute inset-y-1.5 right-1.5 grid w-8 place-items-center rounded-control text-graphite hover:bg-sheet-sunk hover:text-ink"
-                  >
-                    <X className="size-4" />
-                  </button>
-                )}
-              </div>
+          <div className="mb-6 flex items-center gap-2">
+            <div className="relative max-w-md flex-1">
+              <Input
+                type="search"
+                aria-label="Notlarda ara"
+                placeholder="Başlık veya içerikte ara…"
+                leadingIcon={<Search />}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Aramayı temizle"
+                  className="absolute inset-y-1.5 right-1.5 grid w-8 place-items-center rounded-control text-graphite hover:bg-sheet-sunk hover:text-ink"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
             </div>
-          )}
+          </div>
 
           {filteredPages.length === 0 ? (
             <div className="rounded-sheet bg-sheet shadow-sheet">
@@ -173,6 +172,7 @@ export function NotesListPage() {
                 <li key={page.id} className="flex">
                   <NoteCard
                     page={page}
+                    searchQuery={search.trim()}
                     groupNameMap={groupNameMap}
                     isOwner={page.ownerId === currentUser.id}
                     onOpenGroup={(groupId) => navigate(`/groups/${groupId}`)}
@@ -213,8 +213,27 @@ export function NotesListPage() {
   );
 }
 
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  if (!query) return <>{text}</>;
+  const segments = splitBySearchQuery(text, query);
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.match ? (
+          <mark key={idx} className="rounded-[3px] bg-marker/90 px-0.5 text-ink">
+            {seg.text}
+          </mark>
+        ) : (
+          <span key={idx}>{seg.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 function NoteCard({
   page,
+  searchQuery,
   groupNameMap,
   isOwner,
   onOpenGroup,
@@ -222,6 +241,7 @@ function NoteCard({
   onDelete,
 }: {
   page: PageResponse;
+  searchQuery: string;
   groupNameMap: Map<number, string>;
   isOwner: boolean;
   onOpenGroup: (groupId: number) => void;
@@ -230,6 +250,9 @@ function NoteCard({
 }) {
   const attachmentCount = page.attachments?.length ?? 0;
   const groupIds = page.groupIds ?? [];
+  const previewContent = searchQuery
+    ? buildSearchSnippet(page.content, searchQuery)
+    : page.content;
 
   return (
     <article className="flex w-full flex-col justify-between rounded-sheet bg-sheet p-5 shadow-sheet transition-shadow hover:shadow-[0_4px_16px_-6px_rgb(26_33_48/0.14),0_0_0_1px_var(--color-rule-strong)] sm:p-6">
@@ -239,10 +262,10 @@ function NoteCard({
         className="group block min-w-0 flex-1 rounded-control focus-visible:outline-offset-4"
       >
         <h2 className="line-clamp-2 text-[1.25rem] leading-snug text-ink group-hover:text-quink">
-          {page.title}
+          <HighlightedText text={page.title} query={searchQuery} />
         </h2>
         <p className="mt-2.5 line-clamp-3 font-serif text-[0.96875rem] leading-[1.68] whitespace-pre-line text-graphite">
-          {page.content}
+          <HighlightedText text={previewContent} query={searchQuery} />
         </p>
       </Link>
 

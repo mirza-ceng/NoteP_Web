@@ -17,6 +17,7 @@ import {
 } from './validators';
 import { buildInviteUrl } from '@/features/groups/groupRoles';
 import { formatConversationDate, formatFileSize, formatMessageTime, parseApiDate } from './formatters';
+import { buildSearchSnippet, splitBySearchQuery } from './searchHighlight';
 
 describe('validators', () => {
   it('e-posta', () => {
@@ -112,5 +113,22 @@ describe('formatters', () => {
   it('formatMessageTime', () => {
     expect(formatMessageTime('2026-12-11T07:03:00')).toBe('07:03');
     expect(formatMessageTime(undefined)).toBe('');
+  });
+});
+
+describe('searchHighlight', () => {
+  it('eşleşme metnin sonundaysa çevresinden kesit üretir ve Türkçe harfleri doğru vurgular', () => {
+    const longContent = `${'Başlangıç paragrafı '.repeat(12)}İndeksleme stratejisinde Partial Index kullanılır.`;
+    const snippet = buildSearchSnippet(longContent, 'indeksleme');
+    expect(snippet.startsWith('…')).toBe(true);
+    expect(snippet).toContain('İndeksleme');
+
+    const segments = splitBySearchQuery(snippet, 'indeksleme');
+    expect(segments.some((s) => s.match && s.text === 'İndeksleme')).toBe(true);
+  });
+
+  it('eşleşme zaten metnin başındaysa kesit kırpmaz', () => {
+    const text = 'PostgreSQL sorgu planı incelenir.';
+    expect(buildSearchSnippet(text, 'sorgu')).toBe(text);
   });
 });
