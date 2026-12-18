@@ -70,7 +70,7 @@ export function Modal({
         'm-0 mt-auto w-full max-w-none bg-transparent p-0 text-ink',
         'sm:m-auto sm:w-[calc(100%-2rem)]',
         widths[size],
-        'backdrop:bg-ink/40 backdrop:backdrop-blur-[2px]',
+        'backdrop:bg-black/55 backdrop:backdrop-blur-[2px]',
         'open:animate-[modal-in_180ms_ease-out]',
       )}
     >

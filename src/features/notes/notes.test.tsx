@@ -552,4 +552,78 @@ describe('Faz 4 — Kişisel Notlar, Not Detayı, Sahiplik ve Dosya Ekleri', () 
     expect(deleteCalledId).toBe(501);
     expect(app.container.textContent).not.toContain('tablo.pdf');
   });
+
+  it('notlar sayfasında Kart/Liste görünüm geçişi, sıralama (En yeni / A–Z) ve gece/gündüz tema geçişini localStorage ile korur', async () => {
+    const pages: PageResponse[] = [
+      {
+        id: 10,
+        title: 'Zaman Serileri',
+        content: 'İlk oluşturulan not.',
+        groupIds: [],
+        ownerId: CURRENT_USER.id,
+        ownerName: 'Ayşe Yılmaz',
+      },
+      {
+        id: 25,
+        title: 'Algoritmalar',
+        content: 'En yeni oluşturulan not.',
+        groupIds: [],
+        ownerId: CURRENT_USER.id,
+        ownerName: 'Ayşe Yılmaz',
+      },
+      {
+        id: 18,
+        title: 'Biyokimya',
+        content: 'Ortanca not.',
+        groupIds: [],
+        ownerId: CURRENT_USER.id,
+        ownerName: 'Ayşe Yılmaz',
+      },
+    ];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request) => {
+        const u = String(url);
+        if (u.endsWith('/api/auth/me')) return json(CURRENT_USER);
+        if (u.endsWith('/api/pages/my-list')) return json(pages);
+        if (u.endsWith('/api/groups/my-groups')) return json([]);
+        return json({}, 404);
+      }),
+    );
+
+    const app = await mountAuthedApp('/notes');
+    await flush();
+
+    const getTitles = () =>
+      Array.from(app.container.querySelectorAll('article h2')).map((el) => el.textContent?.trim());
+
+    // 1. Varsayılan sıralama: En yeni (id: 25 -> 18 -> 10)
+    expect(getTitles()).toEqual(['Algoritmalar', 'Biyokimya', 'Zaman Serileri']);
+
+    // 2. Başlık (Z–A) sıralaması
+    const sortSelect = app.container.querySelector<HTMLSelectElement>('select[aria-label="Notları sırala"]')!;
+    await act(async () => {
+      sortSelect.value = 'title-desc';
+      sortSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(getTitles()).toEqual(['Zaman Serileri', 'Biyokimya', 'Algoritmalar']);
+    expect(localStorage.getItem('notep_notes_sort')).toBe('title-desc');
+
+    // 3. Liste görünümüne geç
+    const listBtn = app.container.querySelector<HTMLButtonElement>('button[aria-label="Liste görünümü"]')!;
+    await act(async () => {
+      listBtn.click();
+    });
+    expect(listBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('notep_notes_view')).toBe('list');
+
+    // 4. Gece moduna geç -> documentElement[data-theme="dark"] ve localStorage güncellenir
+    const themeBtn = app.container.querySelector<HTMLButtonElement>('button[aria-label="Gece moduna geç"]')!;
+    await act(async () => {
+      themeBtn.click();
+    });
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(localStorage.getItem('notep_theme')).toBe('dark');
+  });
 });

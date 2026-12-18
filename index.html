@@ -7,6 +7,23 @@
     <meta name="theme-color" content="#EEF0E9" />
     <meta name="description" content="NoteP — notlarınızı yazın, grubunuzla paylaşın, asistanla çalışın." />
     <title>NoteP</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('notep_theme');
+          var theme =
+            saved === 'dark' || saved === 'light'
+              ? saved
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#131720' : '#EEF0E9');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

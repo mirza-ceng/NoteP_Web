@@ -2,13 +2,17 @@ import { useState, type ReactNode } from 'react';
 import {
   CopyPlus,
   FileText,
+  Moon,
   NotebookPen,
   Paperclip,
   QrCode,
   Sparkles,
+  Sun,
   Users,
 } from 'lucide-react';
 import { BrandMark } from '@/components/BrandMark';
+import { Button } from '@/components/ui';
+import { useTheme } from '@/lib/theme';
 import { cn } from '@/utils/cn';
 
 type ShowcaseTab = 'note' | 'group' | 'assistant';
@@ -25,6 +29,9 @@ const SHOWCASE_TABS: Array<{ id: ShowcaseTab; label: string; icon: typeof Notebo
  * sağda form. Mobilde yalnızca marka + form.
  */
 export function AuthShell({ title, intro, children }: { title: string; intro: ReactNode; children: ReactNode }) {
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === 'dark';
+
   return (
     <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
       <aside
@@ -39,9 +46,20 @@ export function AuthShell({ title, intro, children }: { title: string; intro: Re
         </p>
       </aside>
 
-      <main className="flex min-h-dvh flex-col px-5 py-8 sm:px-10 lg:min-h-0 lg:justify-center lg:px-16">
-        <div className="lg:hidden">
-          <BrandMark />
+      <main className="relative flex min-h-dvh flex-col px-5 py-8 sm:px-10 lg:min-h-0 lg:justify-center lg:px-16">
+        <div className="flex items-center justify-between lg:absolute lg:top-6 lg:right-8">
+          <div className="lg:hidden">
+            <BrandMark />
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Gündüz moduna geç' : 'Gece moduna geç'}
+            title={isDark ? 'Gündüz Modu' : 'Gece Modu'}
+          >
+            {isDark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+          </Button>
         </div>
         <div className="mx-auto my-auto w-full max-w-sm py-10 lg:my-0">
           <h1 className="text-title sm:text-[2rem]">{title}</h1>
@@ -122,7 +140,7 @@ function NoteShowcaseCard() {
         <div className="mt-3.5 space-y-2.5 font-serif text-[0.95rem] leading-[1.7] text-ink/85">
           <p>
             Isı, kendiliğinden soğuk cisimden sıcak cisme akmaz.{' '}
-            <mark className="bg-marker/90 px-0.5 text-ink">
+            <mark className="bg-marker/90 px-0.5 text-marker-ink">
               Kapalı bir sistemde entropi hiçbir zaman azalmaz.
             </mark>
           </p>
@@ -182,7 +200,7 @@ function GroupShowcaseCard() {
           </li>
           <li className="flex items-center justify-between py-2">
             <span className="font-medium text-ink">Mehmet Kaya</span>
-            <span className="rounded-chip bg-marker/70 px-2 py-0.5 text-xs font-medium text-ink">
+            <span className="rounded-chip bg-marker/90 px-2 py-0.5 text-xs font-medium text-marker-ink">
               Yönetici
             </span>
           </li>

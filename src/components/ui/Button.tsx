@@ -20,7 +20,7 @@ const variants: Record<ButtonVariant, string> = {
   primary:
     'bg-quink text-white hover:bg-quink-deep active:translate-y-px disabled:bg-quink/50',
   secondary:
-    'bg-sheet text-ink shadow-sheet hover:bg-white hover:shadow-[0_0_0_1px_var(--color-rule-strong)] disabled:text-pencil',
+    'bg-sheet text-ink shadow-sheet hover:bg-sheet-sunk/60 hover:shadow-[0_0_0_1px_var(--color-rule-strong)] disabled:text-pencil',
   ghost: 'bg-transparent text-graphite hover:bg-sheet-sunk hover:text-ink disabled:text-pencil',
   danger: 'bg-danger text-white hover:bg-[#931c24] active:translate-y-px disabled:bg-danger/50',
 };

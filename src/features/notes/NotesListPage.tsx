@@ -1,7 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FilePlus2, NotebookPen, Paperclip, Pencil, Search, Trash2, Users, X } from 'lucide-react';
+import {
+  ArrowDownUp,
+  FilePlus2,
+  LayoutGrid,
+  List,
+  NotebookPen,
+  Paperclip,
+  Pencil,
+  Search,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/api/httpClient';
 import { groupsApi } from '@/api/groupsApi';
@@ -21,16 +33,64 @@ import {
 import { useCurrentUser } from '@/features/auth/AuthContext';
 import { chatStore } from '@/features/assistant/chatStore';
 import type { PageResponse } from '@/types/api';
+import { cn } from '@/utils/cn';
 import { buildSearchSnippet, splitBySearchQuery } from '@/utils/searchHighlight';
 import { attachmentSessionStore } from './attachmentSessionStore';
 import type { PageLocationState } from './useResolvedPage';
+
+type NoteViewMode = 'grid' | 'list';
+type NoteSortBy = 'newest' | 'oldest' | 'title-asc' | 'title-desc';
+
+const VIEW_STORAGE_KEY = 'notep_notes_view';
+const SORT_STORAGE_KEY = 'notep_notes_sort';
+
+function readViewMode(): NoteViewMode {
+  try {
+    const raw = localStorage.getItem(VIEW_STORAGE_KEY);
+    return raw === 'list' || raw === 'grid' ? raw : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
+
+function readSortBy(): NoteSortBy {
+  try {
+    const raw = localStorage.getItem(SORT_STORAGE_KEY);
+    if (raw === 'newest' || raw === 'oldest' || raw === 'title-asc' || raw === 'title-desc') {
+      return raw;
+    }
+    return 'newest';
+  } catch {
+    return 'newest';
+  }
+}
 
 export function NotesListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const currentUser = useCurrentUser();
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<NoteViewMode>(readViewMode);
+  const [sortBy, setSortBy] = useState<NoteSortBy>(readSortBy);
   const [deleteTarget, setDeleteTarget] = useState<PageResponse | null>(null);
+
+  const handleViewChange = (next: NoteViewMode) => {
+    setViewMode(next);
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // Yoksay
+    }
+  };
+
+  const handleSortChange = (next: NoteSortBy) => {
+    setSortBy(next);
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, next);
+    } catch {
+      // Yoksay
+    }
+  };
 
   const pagesQuery = useQuery({
     queryKey: queryKeys.pages.myList,
@@ -73,18 +133,30 @@ export function NotesListPage() {
   const pages = pagesQuery.data ?? [];
   const normalizedQuery = search.trim().toLocaleLowerCase('tr-TR');
 
-  const filteredPages = useMemo(() => {
-    if (!normalizedQuery) return pages;
-    return pages.filter(
-      (p) =>
-        p.title.toLocaleLowerCase('tr-TR').includes(normalizedQuery) ||
-        p.content.toLocaleLowerCase('tr-TR').includes(normalizedQuery),
-    );
-  }, [pages, normalizedQuery]);
+  const filteredAndSortedPages = useMemo(() => {
+    const matched = normalizedQuery
+      ? pages.filter(
+          (p) =>
+            p.title.toLocaleLowerCase('tr-TR').includes(normalizedQuery) ||
+            p.content.toLocaleLowerCase('tr-TR').includes(normalizedQuery),
+        )
+      : pages;
+
+    const sorted = [...matched];
+    sorted.sort((a, b) => {
+      if (sortBy === 'newest') return b.id - a.id;
+      if (sortBy === 'oldest') return a.id - b.id;
+      if (sortBy === 'title-asc') return a.title.localeCompare(b.title, 'tr-TR');
+      return b.title.localeCompare(a.title, 'tr-TR');
+    });
+    return sorted;
+  }, [pages, normalizedQuery, sortBy]);
 
   const subtitle = pagesQuery.isSuccess
     ? pages.length > 0
-      ? `${pages.length} not`
+      ? normalizedQuery
+        ? `${filteredAndSortedPages.length} / ${pages.length} not`
+        : `${pages.length} not`
       : undefined
     : undefined;
 
@@ -132,8 +204,8 @@ export function NotesListPage() {
         </div>
       ) : (
         <>
-          <div className="mb-6 flex items-center gap-2">
-            <div className="relative max-w-md flex-1">
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 sm:max-w-md">
               <Input
                 type="search"
                 aria-label="Notlarda ara"
@@ -153,9 +225,68 @@ export function NotesListPage() {
                 </button>
               )}
             </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="relative inline-flex items-center">
+                <ArrowDownUp
+                  aria-hidden
+                  className="pointer-events-none absolute left-3 size-3.5 text-graphite"
+                />
+                <select
+                  aria-label="Notları sırala"
+                  value={sortBy}
+                  onChange={(e) => handleSortChange(e.target.value as NoteSortBy)}
+                  className="h-10 rounded-control bg-sheet pr-3 pl-8 text-sm font-medium text-ink shadow-sheet focus:outline-2 focus:outline-quink"
+                >
+                  <option value="newest">En yeni</option>
+                  <option value="oldest">En eski</option>
+                  <option value="title-asc">Başlık (A–Z)</option>
+                  <option value="title-desc">Başlık (Z–A)</option>
+                </select>
+              </label>
+
+              <div
+                role="group"
+                aria-label="Görünüm modu"
+                className="inline-flex h-10 items-center rounded-control bg-sheet-sunk p-1"
+              >
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'grid'}
+                  aria-label="Kart görünümü"
+                  title="Kart görünümü"
+                  onClick={() => handleViewChange('grid')}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-colors',
+                    viewMode === 'grid'
+                      ? 'bg-sheet text-ink shadow-sheet'
+                      : 'text-graphite hover:text-ink',
+                  )}
+                >
+                  <LayoutGrid className="size-3.5" />
+                  <span className="hidden sm:inline">Kartlar</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'list'}
+                  aria-label="Liste görünümü"
+                  title="Liste görünümü"
+                  onClick={() => handleViewChange('list')}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2.5 text-xs font-medium transition-colors',
+                    viewMode === 'list'
+                      ? 'bg-sheet text-ink shadow-sheet'
+                      : 'text-graphite hover:text-ink',
+                  )}
+                >
+                  <List className="size-3.5" />
+                  <span className="hidden sm:inline">Liste</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          {filteredPages.length === 0 ? (
+          {filteredAndSortedPages.length === 0 ? (
             <div className="rounded-sheet bg-sheet shadow-sheet">
               <EmptyState
                 icon={<Search />}
@@ -168,11 +299,31 @@ export function NotesListPage() {
                 }
               />
             </div>
-          ) : (
+          ) : viewMode === 'grid' ? (
             <ul className="grid gap-4 sm:grid-cols-2">
-              {filteredPages.map((page) => (
+              {filteredAndSortedPages.map((page) => (
                 <li key={page.id} className="flex">
                   <NoteCard
+                    page={page}
+                    searchQuery={search.trim()}
+                    groupNameMap={groupNameMap}
+                    isOwner={page.ownerId === currentUser.id}
+                    onOpenGroup={(groupId) => navigate(`/groups/${groupId}`)}
+                    onEdit={() =>
+                      navigate(`/notes/${page.id}/edit`, {
+                        state: { page } satisfies PageLocationState,
+                      })
+                    }
+                    onDelete={() => setDeleteTarget(page)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="divide-y divide-rule overflow-hidden rounded-sheet bg-sheet shadow-sheet">
+              {filteredAndSortedPages.map((page) => (
+                <li key={page.id}>
+                  <NoteListRow
                     page={page}
                     searchQuery={search.trim()}
                     groupNameMap={groupNameMap}
@@ -222,7 +373,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
     <>
       {segments.map((seg, idx) =>
         seg.match ? (
-          <mark key={idx} className="rounded-[3px] bg-marker/90 px-0.5 text-ink">
+          <mark key={idx} className="rounded-[3px] bg-marker/90 px-0.5 text-marker-ink">
             {seg.text}
           </mark>
         ) : (
@@ -233,6 +384,16 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
   );
 }
 
+type NoteItemProps = {
+  page: PageResponse;
+  searchQuery: string;
+  groupNameMap: Map<number, string>;
+  isOwner: boolean;
+  onOpenGroup: (groupId: number) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+};
+
 function NoteCard({
   page,
   searchQuery,
@@ -241,15 +402,7 @@ function NoteCard({
   onOpenGroup,
   onEdit,
   onDelete,
-}: {
-  page: PageResponse;
-  searchQuery: string;
-  groupNameMap: Map<number, string>;
-  isOwner: boolean;
-  onOpenGroup: (groupId: number) => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
+}: NoteItemProps) {
   const attachmentCount = page.attachments?.length ?? 0;
   const groupIds = page.groupIds ?? [];
   const previewContent = searchQuery
@@ -315,6 +468,86 @@ function NoteCard({
           </div>
         )}
       </footer>
+    </article>
+  );
+}
+
+function NoteListRow({
+  page,
+  searchQuery,
+  groupNameMap,
+  isOwner,
+  onOpenGroup,
+  onEdit,
+  onDelete,
+}: NoteItemProps) {
+  const attachmentCount = page.attachments?.length ?? 0;
+  const groupIds = page.groupIds ?? [];
+  const previewContent = searchQuery
+    ? buildSearchSnippet(page.content, searchQuery, { headThreshold: 55, contextBefore: 35, maxLength: 140 })
+    : page.content;
+
+  return (
+    <article className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-sheet-sunk/45 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div className="min-w-0 flex-1">
+        <Link
+          to={`/notes/${page.id}`}
+          state={{ page } satisfies PageLocationState}
+          className="group block rounded-control focus-visible:outline-offset-4"
+        >
+          <h2 className="truncate text-[1.0625rem] leading-snug text-ink group-hover:text-quink">
+            <HighlightedText text={page.title} query={searchQuery} />
+          </h2>
+          {previewContent && (
+            <p className="mt-0.5 truncate font-serif text-sm text-graphite">
+              <HighlightedText text={previewContent} query={searchQuery} />
+            </p>
+          )}
+        </Link>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+        {groupIds.map((gid) => (
+          <Chip
+            key={gid}
+            tone="quink"
+            icon={<Users />}
+            onClick={() => onOpenGroup(gid)}
+            title="Grubu görüntüle"
+          >
+            {groupNameMap.get(gid) ?? `Grup #${gid}`}
+          </Chip>
+        ))}
+        {attachmentCount > 0 && (
+          <Badge tone="neutral" icon={<Paperclip />}>
+            {attachmentCount} ek
+          </Badge>
+        )}
+        {isOwner && (
+          <div className="ml-1 flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onEdit}
+              aria-label={`“${page.title}” notunu düzenle`}
+              title="Düzenle"
+              className="size-8"
+            >
+              <Pencil className="size-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onDelete}
+              aria-label={`“${page.title}” notunu sil`}
+              title="Notu sil"
+              className="size-8 text-graphite hover:bg-danger-wash hover:text-danger"
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+        )}
+      </div>
     </article>
   );
 }

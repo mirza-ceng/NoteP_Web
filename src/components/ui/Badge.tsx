@@ -7,7 +7,7 @@ const tones: Record<BadgeTone, string> = {
   neutral: 'bg-sheet-sunk text-graphite',
   ink: 'bg-ink text-sheet',
   quink: 'bg-quink-wash text-quink-deep',
-  marker: 'bg-marker text-ink',
+  marker: 'bg-marker text-marker-ink',
   danger: 'bg-danger-wash text-danger',
 };
 

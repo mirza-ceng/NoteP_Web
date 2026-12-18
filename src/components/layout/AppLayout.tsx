@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { LogOut, MessagesSquare, NotebookPen, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { LogOut, MessagesSquare, Moon, NotebookPen, Sun, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { BrandMark } from '@/components/BrandMark';
 import { Button, ConfirmDialog } from '@/components/ui';
 import { useAuth, useCurrentUser } from '@/features/auth/AuthContext';
+import { useTheme } from '@/lib/theme';
 import { cn } from '@/utils/cn';
 
 type NavItem = { to: string; label: string; icon: LucideIcon };
@@ -18,8 +19,10 @@ const NAV: NavItem[] = [
 export function AppLayout() {
   const { logout } = useAuth();
   const user = useCurrentUser();
+  const { theme, toggleTheme } = useTheme();
   const [confirmLogout, setConfirmLogout] = useState(false);
   const fullName = `${user.name} ${user.surName}`.trim();
+  const isDark = theme === 'dark';
 
   return (
     <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
@@ -42,7 +45,17 @@ export function AppLayout() {
           ))}
         </nav>
 
-        <div className="mt-auto border-t border-rule pt-4">
+        <div className="mt-auto space-y-3 border-t border-rule pt-4">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Gündüz moduna geç' : 'Gece moduna geç'}
+            className="flex w-full items-center gap-3 rounded-control px-3 py-2 text-[0.9375rem] font-medium text-graphite transition-colors hover:bg-sheet-sunk hover:text-ink"
+          >
+            {isDark ? <Sun className="size-[1.125rem]" /> : <Moon className="size-[1.125rem]" />}
+            <span>{isDark ? 'Gündüz Modu' : 'Gece Modu'}</span>
+          </button>
+
           <div className="flex items-center gap-3 px-2">
             <Avatar name={fullName} />
             <div className="min-w-0 flex-1">
@@ -70,15 +83,26 @@ export function AppLayout() {
       {/* Mobil / tablet üst bar */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-rule bg-paper/90 px-4 backdrop-blur lg:hidden">
         <BrandMark />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Çıkış yap"
-          onClick={() => setConfirmLogout(true)}
-          className="-mr-2"
-        >
-          <LogOut className="size-5" />
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={isDark ? 'Gündüz moduna geç' : 'Gece moduna geç'}
+            title={isDark ? 'Gündüz Modu' : 'Gece Modu'}
+            onClick={toggleTheme}
+          >
+            {isDark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Çıkış yap"
+            onClick={() => setConfirmLogout(true)}
+            className="-mr-2"
+          >
+            <LogOut className="size-5" />
+          </Button>
+        </div>
       </header>
 
       <main id="main" className="min-w-0 pb-24 lg:pb-0">
