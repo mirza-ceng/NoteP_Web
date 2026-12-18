@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut, Plus, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,9 +7,11 @@ import { groupsApi } from '@/api/groupsApi';
 import { getErrorMessage } from '@/api/httpClient';
 import { queryKeys } from '@/api/queryKeys';
 import { PageContainer } from '@/components/layout/PageContainer';
-import { Button, ConfirmDialog, EmptyState, ErrorState, Skeleton } from '@/components/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, Modal, Skeleton } from '@/components/ui';
+import { useCurrentUser } from '@/features/auth/AuthContext';
 import type { GroupResponse } from '@/types/api';
 import { CreateGroupModal } from './CreateGroupModal';
+import { getMyGroupRole, GROUP_ROLE_BADGE_TONE, GROUP_ROLE_LABELS } from './groupRoles';
 import { JoinGroupModal } from './JoinGroupModal';
 
 export function getGroupInitial(name: string): string {
@@ -18,10 +20,13 @@ export function getGroupInitial(name: string): string {
 }
 
 export function GroupsListPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const currentUser = useCurrentUser();
   const [createOpen, setCreateOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [leaveTarget, setLeaveTarget] = useState<GroupResponse | null>(null);
+  const [ownerLeaveBlockedTarget, setOwnerLeaveBlockedTarget] = useState<GroupResponse | null>(null);
 
   const groupsQuery = useQuery({
     queryKey: queryKeys.groups.myGroups,
@@ -112,6 +117,8 @@ export function GroupsListPage() {
           {groups.map((group) => {
             const memberCount = group.members?.length ?? 0;
             const noteCount = group.pages?.length ?? 0;
+            const myRole = getMyGroupRole(group, currentUser.id);
+            const isOwnerWithOthers = myRole === 'OWNER' && memberCount > 1;
             return (
               <li key={group.id} className="flex">
                 <article className="flex w-full flex-col justify-between rounded-sheet bg-sheet p-5 shadow-sheet transition-shadow hover:shadow-[0_4px_16px_-6px_rgb(26_33_48/0.14),0_0_0_1px_var(--color-rule-strong)] sm:p-6">
@@ -126,9 +133,16 @@ export function GroupsListPage() {
                       {getGroupInitial(group.name)}
                     </span>
                     <div className="min-w-0 flex-1 pt-0.5">
-                      <h2 className="truncate text-[1.25rem] leading-snug text-ink group-hover:text-quink">
-                        {group.name}
-                      </h2>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate text-[1.25rem] leading-snug text-ink group-hover:text-quink">
+                          {group.name}
+                        </h2>
+                        {myRole && (
+                          <Badge tone={GROUP_ROLE_BADGE_TONE[myRole]}>
+                            {GROUP_ROLE_LABELS[myRole]}
+                          </Badge>
+                        )}
+                      </div>
                       <p className="mt-1 text-[0.9375rem] text-graphite">
                         {memberCount} üye, {noteCount} not
                       </p>
@@ -146,7 +160,13 @@ export function GroupsListPage() {
                       variant="ghost"
                       size="sm"
                       leadingIcon={<LogOut className="size-3.5" />}
-                      onClick={() => setLeaveTarget(group)}
+                      onClick={() => {
+                        if (isOwnerWithOthers) {
+                          setOwnerLeaveBlockedTarget(group);
+                        } else {
+                          setLeaveTarget(group);
+                        }
+                      }}
                       aria-label={`“${group.name}” grubundan ayrıl`}
                       className="text-graphite hover:bg-danger-wash hover:text-danger"
                     >
@@ -163,12 +183,49 @@ export function GroupsListPage() {
       <CreateGroupModal open={createOpen} onClose={() => setCreateOpen(false)} />
       <JoinGroupModal open={joinOpen} onClose={() => setJoinOpen(false)} />
 
+      <Modal
+        open={ownerLeaveBlockedTarget !== null}
+        onClose={() => setOwnerLeaveBlockedTarget(null)}
+        title="Önce kuruculuğu devretmelisiniz"
+        description={
+          ownerLeaveBlockedTarget
+            ? `“${ownerLeaveBlockedTarget.name}” grubunda başka üyeler varken kurucu doğrudan ayrılamaz. Grup detayına gidip kuruculuğu başka bir üyeye devredebilir veya grubu silebilirsiniz.`
+            : undefined
+        }
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOwnerLeaveBlockedTarget(null)}>
+              Kapat
+            </Button>
+            {ownerLeaveBlockedTarget && (
+              <Button
+                onClick={() => {
+                  const id = ownerLeaveBlockedTarget.id;
+                  setOwnerLeaveBlockedTarget(null);
+                  navigate(`/groups/${id}`);
+                }}
+              >
+                Grubu Aç
+              </Button>
+            )}
+          </>
+        }
+      >
+        <p className="text-sm text-graphite">
+          Kuruculuğu devrettikten sonra rolünüz Yönetici olur ve gruptan güvenle ayrılabilirsiniz.
+        </p>
+      </Modal>
+
       <ConfirmDialog
         open={leaveTarget !== null}
         title="Gruptan ayrılınsın mı?"
         description={
           leaveTarget
-            ? `“${leaveTarget.name}” grubundan ayrılacaksınız. Tekrar katılmak için grup adı ve şifresi gerekecek.`
+            ? getMyGroupRole(leaveTarget, currentUser.id) === 'OWNER' &&
+              (leaveTarget.members?.length ?? 0) <= 1
+              ? `“${leaveTarget.name}” grubundaki tek üyesiniz. Ayrıldığınızda grup otomatik olarak silinecek.`
+              : `“${leaveTarget.name}” grubundan ayrılacaksınız. Tekrar katılmak için davet kodu veya grup şifresi gerekecek.`
             : undefined
         }
         confirmLabel="Gruptan Ayrıl"

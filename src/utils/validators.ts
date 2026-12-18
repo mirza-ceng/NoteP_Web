@@ -13,6 +13,9 @@ export const LIMITS = {
   noteTitleMax: 100,
   noteContentMax: 10_000,
   fileMaxBytes: 10 * 1024 * 1024,
+  inviteExpiresMin: 1,
+  inviteExpiresMax: 43_200,
+  inviteMaxUsesMin: 1,
 } as const;
 
 export type ValidationResult = string | null;
@@ -92,6 +95,51 @@ export function validateGroupPasswordUpdate(value: string): ValidationResult {
 
 export function validateFileSize(file: Pick<File, 'size'>): ValidationResult {
   return file.size <= LIMITS.fileMaxBytes ? null : 'Dosya boyutu en fazla 10 MB olabilir.';
+}
+
+/**
+ * Ham davet token'ı veya tam davet bağlantısı (`.../groups/join?token=XYZ`) içinden token'ı çıkarır.
+ */
+export function extractInviteToken(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    if (/^https?:\/\//i.test(trimmed) || trimmed.includes('token=')) {
+      const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://notep.local/${trimmed.replace(/^\/+/, '')}`);
+      const tokenParam = url.searchParams.get('token');
+      if (tokenParam) return tokenParam.trim();
+    }
+  } catch {
+    // Geçerli URL değilse ham metni kullan.
+  }
+  return trimmed;
+}
+
+export function validateInviteToken(raw: string): ValidationResult {
+  const token = extractInviteToken(raw);
+  return token ? null : 'Davet kodu boş olamaz.';
+}
+
+/** Davet geçerlilik süresi (dakika): opsiyonel; doluysa 1..43200 tam sayı. */
+export function validateInviteExpiresInMinutes(raw: string): ValidationResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  if (!Number.isInteger(n) || n < LIMITS.inviteExpiresMin || n > LIMITS.inviteExpiresMax) {
+    return `Geçerlilik süresi ${LIMITS.inviteExpiresMin} ile ${LIMITS.inviteExpiresMax.toLocaleString('tr-TR')} dakika arasında olmalıdır.`;
+  }
+  return null;
+}
+
+/** Davet kullanım limiti: opsiyonel (boşsa sınırsız); doluysa en az 1 tam sayı. */
+export function validateInviteMaxUses(raw: string): ValidationResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  if (!Number.isInteger(n) || n < LIMITS.inviteMaxUsesMin) {
+    return `Kullanım limiti en az ${LIMITS.inviteMaxUsesMin} olmalıdır.`;
+  }
+  return null;
 }
 
 /** Alan → hata eşlemesinden yalnızca hatalı alanları döndürür; boşsa form geçerlidir. */

@@ -8,7 +8,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { TOKEN_KEY } from '@/lib/tokenStorage';
-import type { GroupResponse, PageResponse, UserResponse } from '@/types/api';
+import type {
+  GroupInviteResponse,
+  GroupMemberResponse,
+  GroupResponse,
+  GroupRole,
+  PageResponse,
+  UserResponse,
+} from '@/types/api';
 
 const CURRENT_USER: UserResponse = {
   id: 42,
@@ -23,6 +30,10 @@ const OTHER_MEMBER: UserResponse = {
   surName: 'Kaya',
   eMail: 'mehmet@uni.edu.tr',
 };
+
+function asMember(user: UserResponse, role: GroupRole): GroupMemberResponse {
+  return { ...user, role, joinedAt: '2026-12-01T10:00:00' };
+}
 
 function LocationProbe({ onChange }: { onChange: (path: string) => void }) {
   const loc = useLocation();
@@ -149,7 +160,14 @@ describe('Faz 5 — Gruplar ve İşbirlikçi Grup Notları', () => {
           createPayloads.push(body);
           groups = [
             ...groups,
-            { id: 1, name: body.name, members: [CURRENT_USER], pages: [] },
+            {
+              id: 1,
+              name: body.name,
+              ownerId: CURRENT_USER.id,
+              ownerName: 'Ayşe Yılmaz',
+              members: [asMember(CURRENT_USER, 'OWNER')],
+              pages: [],
+            },
           ];
           return json({ message: 'Grup Oluşturma Başarılı!' });
         }
@@ -162,7 +180,9 @@ describe('Faz 5 — Gruplar ve İşbirlikçi Grup Notları', () => {
             {
               id: 2,
               name: body.groupName,
-              members: [CURRENT_USER, OTHER_MEMBER],
+              ownerId: OTHER_MEMBER.id,
+              ownerName: 'Mehmet Kaya',
+              members: [asMember(CURRENT_USER, 'MEMBER'), asMember(OTHER_MEMBER, 'OWNER')],
               pages: [],
             },
           ];
@@ -289,7 +309,9 @@ describe('Faz 5 — Gruplar ve İşbirlikçi Grup Notları', () => {
             {
               id: 2,
               name: 'Biyokimya Lab',
-              members: [CURRENT_USER, OTHER_MEMBER],
+              ownerId: OTHER_MEMBER.id,
+              ownerName: 'Mehmet Kaya',
+              members: [asMember(CURRENT_USER, 'MEMBER'), asMember(OTHER_MEMBER, 'OWNER')],
               pages: [ownNote, memberNote],
             },
           ]);
@@ -300,7 +322,7 @@ describe('Faz 5 — Gruplar ve İşbirlikçi Grup Notları', () => {
             name: 'Biyokimya Lab',
             ownerId: OTHER_MEMBER.id,
             ownerName: 'Mehmet Kaya',
-            members: [CURRENT_USER, OTHER_MEMBER],
+            members: [asMember(CURRENT_USER, 'MEMBER'), asMember(OTHER_MEMBER, 'OWNER')],
             pages: [ownNote, memberNote],
           } satisfies GroupResponse);
         }
@@ -412,7 +434,7 @@ describe('Faz 5 — Gruplar ve İşbirlikçi Grup Notları', () => {
             name: 'Yönetici Grubu',
             ownerId: CURRENT_USER.id,
             ownerName: 'Ayşe Yılmaz',
-            members: [CURRENT_USER, OTHER_MEMBER],
+            members: [asMember(CURRENT_USER, 'OWNER'), asMember(OTHER_MEMBER, 'MEMBER')],
             pages: [],
           } satisfies GroupResponse);
         }
@@ -469,5 +491,219 @@ describe('Faz 5 — Gruplar ve İşbirlikçi Grup Notları', () => {
 
     expect(passwordUpdates).toEqual([{ password: 'yeniGrupSifresi123' }]);
     expect(app.container.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('OWNER rol güncelleme, moderasyonla not çıkarma, fork (kopyala) ve kurucu ayrılma korumasını doğru çalıştırır', async () => {
+    let otherRole: GroupRole = 'MEMBER';
+    let pages: PageResponse[] = [
+      {
+        id: 201,
+        title: 'Mehmetin Ders Notu',
+        content: 'Grup içeriği',
+        groupIds: [12],
+        ownerId: OTHER_MEMBER.id,
+        ownerName: 'Mehmet Kaya',
+      },
+    ];
+    const roleCalls: unknown[] = [];
+    const copyCalls: string[] = [];
+    const moderateCalls: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const u = String(url);
+        const method = init?.method ?? 'GET';
+
+        if (u.endsWith('/api/auth/me')) return json(CURRENT_USER);
+        if (u.endsWith('/api/pages/my-list')) return json([]);
+        if (u.endsWith('/api/groups/my-groups')) return json([]);
+        if (u.endsWith('/api/groups/12') && method === 'GET') {
+          return json({
+            id: 12,
+            name: 'RBAC Grubu',
+            ownerId: CURRENT_USER.id,
+            ownerName: 'Ayşe Yılmaz',
+            members: [asMember(CURRENT_USER, 'OWNER'), asMember(OTHER_MEMBER, otherRole)],
+            pages,
+          } satisfies GroupResponse);
+        }
+        if (u.endsWith('/api/groups/12/members/999/role') && method === 'PUT') {
+          const body = JSON.parse(String(init?.body)) as { role: GroupRole };
+          roleCalls.push(body);
+          otherRole = body.role;
+          return json({ message: 'Üye rolü başarıyla güncellendi.' });
+        }
+        if (u.endsWith('/api/groups/12/pages/201/copy') && method === 'POST') {
+          copyCalls.push(u);
+          return json({
+            id: 301,
+            title: 'Mehmetin Ders Notu',
+            content: 'Grup içeriği',
+            groupIds: [],
+            ownerId: CURRENT_USER.id,
+            ownerName: 'Ayşe Yılmaz',
+          } satisfies PageResponse);
+        }
+        if (u.endsWith('/api/groups/12/pages/201') && method === 'DELETE') {
+          moderateCalls.push(u);
+          pages = [];
+          return json({ message: 'Not gruptan çıkarıldı.' });
+        }
+        return json({}, 404);
+      }),
+    );
+
+    const app = await mountAuthedApp('/groups/12');
+    await flush();
+
+    // 1. Başka üye varken OWNER "Gruptan Ayrıl" tıklayınca yönlendirme modalı açılır
+    await act(async () => {
+      findButtonByText(app.container, 'Gruptan Ayrıl')!.click();
+    });
+    const blockedDialog = getOpenDialog(app.container);
+    expect(blockedDialog.textContent).toContain('Önce kuruculuğu devretmelisiniz');
+    await act(async () => {
+      findButtonByText(blockedDialog, 'Üyelere Dön')!.click();
+    });
+
+    // 2. Üye rolünü ADMIN olarak güncelle
+    const roleSelect = app.container.querySelector<HTMLSelectElement>(
+      'select[aria-label="Mehmet Kaya rolünü değiştir"]',
+    )!;
+    await act(async () => {
+      roleSelect.value = 'ADMIN';
+      roleSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flush();
+    expect(roleCalls).toEqual([{ role: 'ADMIN' }]);
+
+    // 3. Başkasının notunu kopyala (Fork)
+    await act(async () => {
+      findButtonByText(app.container, 'Notlarıma Kopyala')!.click();
+    });
+    await flush();
+    expect(copyCalls).toHaveLength(1);
+
+    // 4. Başkasının notunu moderasyonla gruptan çıkar (kişisel not silinmez açıklaması ile)
+    await act(async () => {
+      findButtonByText(app.container, 'Gruptan Çıkar')!.click();
+    });
+    const modDialog = getOpenDialog(app.container);
+    expect(modDialog.textContent).toContain('not sahibinin kişisel notu ve dosyaları silinmez');
+    await act(async () => {
+      findButtonByText(modDialog, 'Gruptan Çıkar')!.click();
+    });
+    await flush();
+    expect(moderateCalls).toHaveLength(1);
+    expect(app.container.textContent).toContain('Bu grupta henüz not yok');
+  });
+
+  it('QR davet üretme, aktif davet iptali ve /groups/join?token=... ile gruba katılma çalışır', async () => {
+    let invites: GroupInviteResponse[] = [];
+    const joinedTokens: string[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const u = String(url);
+        const method = init?.method ?? 'GET';
+
+        if (u.endsWith('/api/auth/me')) return json(CURRENT_USER);
+        if (u.endsWith('/api/groups/my-groups')) return json([]);
+        if (u.endsWith('/api/groups/15') && method === 'GET') {
+          return json({
+            id: 15,
+            name: 'QR Çalışma Grubu',
+            ownerId: CURRENT_USER.id,
+            ownerName: 'Ayşe Yılmaz',
+            members: [asMember(CURRENT_USER, 'OWNER')],
+            pages: [],
+          } satisfies GroupResponse);
+        }
+        if (u.endsWith('/api/groups/15/invites') && method === 'GET') {
+          return json(invites);
+        }
+        if (u.endsWith('/api/groups/15/invites') && method === 'POST') {
+          const created: GroupInviteResponse = {
+            id: 77,
+            token: 'tok_abc1234567890xyz',
+            groupId: 15,
+            groupName: 'QR Çalışma Grubu',
+            createdById: CURRENT_USER.id,
+            createdByName: 'Ayşe Yılmaz',
+            defaultRole: 'MEMBER',
+            expiresAt: '2026-12-20T12:00:00',
+            maxUses: 5,
+            usedCount: 0,
+            revoked: false,
+            createdAt: '2026-12-18T12:00:00',
+          };
+          invites = [created];
+          return json(created);
+        }
+        if (u.endsWith('/api/groups/15/invites/77') && method === 'DELETE') {
+          invites = [];
+          return json({ message: 'Davet iptal edildi.' });
+        }
+        if (u.endsWith('/api/groups/join-by-invite') && method === 'POST') {
+          const body = JSON.parse(String(init?.body)) as { token: string };
+          joinedTokens.push(body.token);
+          return json({
+            id: 15,
+            name: 'QR Çalışma Grubu',
+            ownerId: OTHER_MEMBER.id,
+            ownerName: 'Mehmet Kaya',
+            members: [asMember(OTHER_MEMBER, 'OWNER'), asMember(CURRENT_USER, 'MEMBER')],
+            pages: [],
+          } satisfies GroupResponse);
+        }
+        return json({}, 404);
+      }),
+    );
+
+    // 1. Grup detayında QR Davet modalını aç, davet üret ve iptal et
+    const app = await mountAuthedApp('/groups/15');
+    await flush();
+
+    await act(async () => {
+      findButtonByText(app.container, 'Davet Et (QR)')!.click();
+    });
+    await flush();
+
+    const inviteDialog = getOpenDialog(app.container);
+    expect(inviteDialog.textContent).toContain('Aktif davet bulunmuyor');
+
+    await act(async () => {
+      findButtonByText(inviteDialog, 'Davet Kodu Üret')!.click();
+    });
+    await flush();
+
+    expect(inviteDialog.textContent).toContain('tok_abc1234567890xyz');
+    expect(inviteDialog.querySelector('svg[aria-label="Grup davet QR kodu"]')).not.toBeNull();
+
+    await act(async () => {
+      findButtonByText(inviteDialog, 'İptal Et')!.click();
+    });
+    await flush();
+    expect(inviteDialog.textContent).toContain('Aktif davet bulunmuyor');
+    await app.unmount();
+
+    // 2. Deep-link /groups/join?token=... ile gruba katıl -> doğrudan /groups/15'e yönlendirilir
+    const joinApp = await mountAuthedApp('/groups/join?token=tok_deeplink_999');
+    await flush();
+
+    const tokenInput = joinApp.container.querySelector<HTMLInputElement>(
+      'input[name="deep-link-invite-token"]',
+    )!;
+    expect(tokenInput.value).toBe('tok_deeplink_999');
+
+    await act(async () => {
+      findButtonByText(joinApp.container, 'Gruba Katıl')!.click();
+    });
+    await flush();
+
+    expect(joinedTokens).toEqual(['tok_deeplink_999']);
+    expect(joinApp.getPath()).toBe('/groups/15');
   });
 });

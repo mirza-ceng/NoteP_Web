@@ -317,15 +317,38 @@ describe('Faz 4 — Kişisel Notlar, Not Detayı, Sahiplik ve Dosya Ekleri', () 
       findButtonByText(getOpenDialog(app.container), 'Kapat')!.click();
     });
 
-    // 2. İki grup varken ilk gruba ekle
+    // 2. İki grup varken (+ bir VIEWER grup devre dışı) ilk gruba ekle
     groups = [
-      { id: 5, name: 'Biyokimya Lab', members: [CURRENT_USER], pages: [] },
-      { id: 6, name: 'Fizik 101', members: [CURRENT_USER], pages: [] },
+      {
+        id: 5,
+        name: 'Biyokimya Lab',
+        members: [{ ...CURRENT_USER, role: 'MEMBER', joinedAt: '2026-12-01T10:00:00' }],
+        pages: [],
+      },
+      {
+        id: 6,
+        name: 'Fizik 101',
+        members: [{ ...CURRENT_USER, role: 'OWNER', joinedAt: '2026-12-01T10:00:00' }],
+        pages: [],
+      },
+      {
+        id: 7,
+        name: 'Sadece İzle Grubu',
+        members: [{ ...CURRENT_USER, role: 'VIEWER', joinedAt: '2026-12-01T10:00:00' }],
+        pages: [],
+      },
     ];
     await act(async () => {
       findButtonByText(app.container, 'Gruba Ekle')!.click();
     });
     await flush();
+
+    // VIEWER rolündeki grup listede devre dışı ve "İzleyici" rozetli olmalı
+    const addDialog = getOpenDialog(app.container);
+    expect(addDialog.textContent).toContain('Sadece İzle Grubu');
+    expect(addDialog.textContent).toContain('İzleyici');
+    const radios = Array.from(addDialog.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+    expect(radios[2]?.disabled).toBe(true);
 
     const dialogConfirm = Array.from(
       getOpenDialog(app.container).querySelectorAll<HTMLButtonElement>('footer button'),

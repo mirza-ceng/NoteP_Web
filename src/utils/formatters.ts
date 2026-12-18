@@ -62,3 +62,10 @@ export function formatMessageTime(value: string | number[] | null | undefined): 
   if (!date) return '';
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
+
+/** Tam tarih ve saat: `GG.AA.YYYY HH:mm`. */
+export function formatDateTime(value: string | number[] | null | undefined): string {
+  const date = parseApiDate(value);
+  if (!date) return '';
+  return `${pad2(date.getDate())}.${pad2(date.getMonth() + 1)}.${date.getFullYear()} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+}

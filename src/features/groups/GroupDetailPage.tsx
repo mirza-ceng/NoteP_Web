@@ -3,12 +3,18 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  CopyPlus,
+  Crown,
   Eye,
+  FolderMinus,
   KeyRound,
   LogOut,
   NotebookPen,
   Paperclip,
   Pencil,
+  QrCode,
+  Trash2,
+  UserMinus,
   UserRound,
   Users,
 } from 'lucide-react';
@@ -23,11 +29,29 @@ import {
   ConfirmDialog,
   EmptyState,
   ErrorState,
+  Modal,
   Skeleton,
 } from '@/components/ui';
 import { useCurrentUser } from '@/features/auth/AuthContext';
 import type { PageLocationState } from '@/features/notes/useResolvedPage';
-import type { GroupResponse, PageResponse, UserResponse } from '@/types/api';
+import type {
+  AssignableGroupRole,
+  GroupMemberResponse,
+  GroupResponse,
+  PageResponse,
+} from '@/types/api';
+import { GroupInvitesModal } from './GroupInvitesModal';
+import {
+  canChangeMemberRole,
+  canCreateInvite,
+  canKickMember,
+  canManageInvites,
+  canModeratePages,
+  canTransferOwnership,
+  getMyGroupRole,
+  GROUP_ROLE_BADGE_TONE,
+  GROUP_ROLE_LABELS,
+} from './groupRoles';
 import { getGroupInitial } from './GroupsListPage';
 import { UpdateGroupPasswordModal } from './UpdateGroupPasswordModal';
 
@@ -37,7 +61,7 @@ function parsePositiveInt(raw: string | undefined): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-function getMemberInitials(member: UserResponse): string {
+function getMemberInitials(member: Pick<GroupMemberResponse, 'name' | 'surName'>): string {
   const full = `${member.name} ${member.surName}`.trim();
   return (
     full
@@ -49,14 +73,26 @@ function getMemberInitials(member: UserResponse): string {
   );
 }
 
+const ASSIGNABLE_ROLES: AssignableGroupRole[] = ['ADMIN', 'MEMBER', 'VIEWER'];
+
 export function GroupDetailPage() {
   const { groupId: rawGroupId } = useParams<{ groupId: string }>();
   const groupId = parsePositiveInt(rawGroupId);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const currentUser = useCurrentUser();
+
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [ownerLeaveBlockedOpen, setOwnerLeaveBlockedOpen] = useState(false);
+  const [confirmDeleteGroupOpen, setConfirmDeleteGroupOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [invitesModalOpen, setInvitesModalOpen] = useState(false);
+
+  const [kickTarget, setKickTarget] = useState<GroupMemberResponse | null>(null);
+  const [transferTarget, setTransferTarget] = useState<GroupMemberResponse | null>(null);
+  const [moderatePageTarget, setModeratePageTarget] = useState<PageResponse | null>(null);
+  const [updatingRoleUserId, setUpdatingRoleUserId] = useState<number | null>(null);
+  const [copyingPageId, setCopyingPageId] = useState<number | null>(null);
 
   const groupQuery = useQuery({
     queryKey: queryKeys.groups.detail(groupId ?? 0),
@@ -79,6 +115,103 @@ export function GroupDetailPage() {
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, 'Gruptan ayrılınamadı.'));
+    },
+  });
+
+  const deleteGroupMutation = useMutation({
+    mutationFn: (id: number) => groupsApi.deleteGroup(id),
+    onSuccess: (_res, id) => {
+      queryClient.setQueryData<GroupResponse[]>(queryKeys.groups.myGroups, (old) =>
+        old ? old.filter((g) => g.id !== id) : old,
+      );
+      queryClient.removeQueries({ queryKey: queryKeys.groups.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+      setConfirmDeleteGroupOpen(false);
+      setOwnerLeaveBlockedOpen(false);
+      toast.success('Grup başarıyla silindi.');
+      navigate('/groups', { replace: true });
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Grup silinemedi.'));
+    },
+  });
+
+  const updateRoleMutation = useMutation({
+    mutationFn: ({ userId, role }: { userId: number; role: AssignableGroupRole }) =>
+      groupsApi.updateMemberRole(groupId!, userId, { role }),
+    onMutate: ({ userId }) => {
+      setUpdatingRoleUserId(userId);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!) });
+      toast.success('Üye rolü güncellendi.');
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Üye rolü güncellenemedi.'));
+    },
+    onSettled: () => {
+      setUpdatingRoleUserId(null);
+    },
+  });
+
+  const kickMutation = useMutation({
+    mutationFn: (userId: number) => groupsApi.kickMember(groupId!, userId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!) });
+      setKickTarget(null);
+      toast.success('Üye gruptan çıkarıldı.');
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Üye gruptan çıkarılamadı.'));
+    },
+  });
+
+  const transferMutation = useMutation({
+    mutationFn: (newOwnerUserId: number) =>
+      groupsApi.transferOwnership(groupId!, newOwnerUserId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.myGroups });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!) });
+      setTransferTarget(null);
+      toast.success('Grup kuruculuğu devredildi. Artık Yönetici rolündesiniz.');
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Kuruculuk devredilemedi.'));
+    },
+  });
+
+  const moderateRemovePageMutation = useMutation({
+    mutationFn: (pageId: number) =>
+      groupsApi.removePageFromGroupByModerator(groupId!, pageId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId!) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.pages(groupId!) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+      setModeratePageTarget(null);
+      toast.success('Not gruptan çıkarıldı.');
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Not gruptan çıkarılamadı.'));
+    },
+  });
+
+  const copyPageMutation = useMutation({
+    mutationFn: (pageId: number) => groupsApi.copyPageFromGroup(groupId!, pageId),
+    onMutate: (pageId) => {
+      setCopyingPageId(pageId);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+      toast.success("Not ekleriyle birlikte 'Notlarım' bölümüne kopyalandı.");
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Not kopyalanamadı.'));
+    },
+    onSettled: () => {
+      setCopyingPageId(null);
     },
   });
 
@@ -111,7 +244,7 @@ export function GroupDetailPage() {
             <Skeleton className="h-4 w-32" />
           </div>
         </div>
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="space-y-4">
             <Skeleton className="h-32 w-full rounded-sheet" />
             <Skeleton className="h-32 w-full rounded-sheet" />
@@ -149,7 +282,18 @@ export function GroupDetailPage() {
   const group = groupQuery.data;
   const members = group.members ?? [];
   const pages = group.pages ?? [];
-  const isGroupOwner = group.ownerId != null && group.ownerId === currentUser.id;
+  const myRole = getMyGroupRole(group, currentUser.id);
+  const isGroupOwner = myRole === 'OWNER';
+  const showInviteButton = canCreateInvite(myRole);
+  const allowModerate = canModeratePages(myRole);
+
+  const handleLeaveClick = () => {
+    if (isGroupOwner && members.length > 1) {
+      setOwnerLeaveBlockedOpen(true);
+    } else {
+      setConfirmLeaveOpen(true);
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
@@ -163,21 +307,41 @@ export function GroupDetailPage() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isGroupOwner && (
+          {showInviteButton && (
             <Button
               variant="secondary"
               size="sm"
-              leadingIcon={<KeyRound className="size-4" />}
-              onClick={() => setPasswordModalOpen(true)}
+              leadingIcon={<QrCode className="size-4" />}
+              onClick={() => setInvitesModalOpen(true)}
             >
-              Grup Şifresini Güncelle
+              Davet Et (QR)
             </Button>
+          )}
+          {isGroupOwner && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<KeyRound className="size-4" />}
+                onClick={() => setPasswordModalOpen(true)}
+              >
+                Grup Şifresini Güncelle
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                leadingIcon={<Trash2 className="size-4" />}
+                onClick={() => setConfirmDeleteGroupOpen(true)}
+              >
+                Grubu Sil
+              </Button>
+            </>
           )}
           <Button
             variant="secondary"
             size="sm"
             leadingIcon={<LogOut className="size-4" />}
-            onClick={() => setConfirmLeaveOpen(true)}
+            onClick={handleLeaveClick}
             className="text-danger hover:text-danger"
           >
             Gruptan Ayrıl
@@ -193,14 +357,19 @@ export function GroupDetailPage() {
           {getGroupInitial(group.name)}
         </span>
         <div className="min-w-0">
-          <h1 className="truncate text-title sm:text-[2.125rem]">{group.name}</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="truncate text-title sm:text-[2.125rem]">{group.name}</h1>
+            {myRole && (
+              <Badge tone={GROUP_ROLE_BADGE_TONE[myRole]}>{GROUP_ROLE_LABELS[myRole]}</Badge>
+            )}
+          </div>
           <p className="mt-1 text-graphite">
             {members.length} üye, {pages.length} not
           </p>
         </div>
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
         {/* Grup notları */}
         <section aria-labelledby="group-notes-heading" className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-3">
@@ -215,35 +384,53 @@ export function GroupDetailPage() {
               <EmptyState
                 icon={<NotebookPen />}
                 title="Bu grupta henüz not yok"
-                description="Kişisel notlarınızdan birinin detay sayfasına girip “Gruba Ekle” seçeneğiyle bu çalışma grubuna bağlayabilirsiniz."
+                description={
+                  myRole === 'VIEWER'
+                    ? 'Bu grupta izleyici rolündesiniz. Diğer üyeler not paylaştığında burada görüntülenecek.'
+                    : 'Kişisel notlarınızdan birinin detay sayfasına girip “Gruba Ekle” seçeneğiyle bu çalışma grubuna bağlayabilirsiniz.'
+                }
                 action={
-                  <Button variant="secondary" onClick={() => navigate('/notes')}>
-                    Notlarıma Git
-                  </Button>
+                  myRole !== 'VIEWER' ? (
+                    <Button variant="secondary" onClick={() => navigate('/notes')}>
+                      Notlarıma Git
+                    </Button>
+                  ) : undefined
                 }
               />
             </div>
           ) : (
             <ul className="space-y-3.5">
-              {pages.map((page) => (
-                <li key={page.id}>
-                  <GroupNoteRow
-                    page={page}
-                    groupId={group.id}
-                    isOwner={page.ownerId === currentUser.id}
-                    onView={() =>
-                      navigate(`/notes/${page.id}`, {
-                        state: { page, fromGroupId: group.id } satisfies PageLocationState,
-                      })
-                    }
-                    onEdit={() =>
-                      navigate(`/groups/${group.id}/pages/${page.id}/edit`, {
-                        state: { page, fromGroupId: group.id } satisfies PageLocationState,
-                      })
-                    }
-                  />
-                </li>
-              ))}
+              {pages.map((page) => {
+                const isNoteOwner = page.ownerId === currentUser.id;
+                return (
+                  <li key={page.id}>
+                    <GroupNoteRow
+                      page={page}
+                      groupId={group.id}
+                      isOwner={isNoteOwner}
+                      canModerate={allowModerate && !isNoteOwner}
+                      canFork={!isNoteOwner}
+                      copying={copyingPageId === page.id && copyPageMutation.isPending}
+                      onView={() =>
+                        navigate(`/notes/${page.id}`, {
+                          state: { page, fromGroupId: group.id } satisfies PageLocationState,
+                        })
+                      }
+                      onEdit={() =>
+                        navigate(`/groups/${group.id}/pages/${page.id}/edit`, {
+                          state: { page, fromGroupId: group.id } satisfies PageLocationState,
+                        })
+                      }
+                      onCopy={() => {
+                        if (!copyPageMutation.isPending) {
+                          copyPageMutation.mutate(page.id);
+                        }
+                      }}
+                      onModerateRemove={() => setModeratePageTarget(page)}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -270,27 +457,92 @@ export function GroupDetailPage() {
               {members.map((member) => {
                 const fullName = `${member.name} ${member.surName}`.trim();
                 const isSelf = member.id === currentUser.id;
-                const isFounder = group.ownerId != null && member.id === group.ownerId;
+                const roleLabel = GROUP_ROLE_LABELS[member.role] ?? member.role;
+                const roleTone = GROUP_ROLE_BADGE_TONE[member.role] ?? 'neutral';
+                const showRoleSelect = canChangeMemberRole(myRole, member, currentUser.id);
+                const showTransfer = canTransferOwnership(myRole, member, currentUser.id);
+                const showKick = canKickMember(myRole, member, currentUser.id);
+                const isUpdatingRole =
+                  updatingRoleUserId === member.id && updateRoleMutation.isPending;
+
                 return (
-                  <li key={member.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                    <span
-                      aria-hidden
-                      className="grid size-9 shrink-0 place-items-center rounded-full bg-sheet-sunk font-serif text-sm font-semibold text-ink"
-                    >
-                      {getMemberInitials(member)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-[0.9375rem] font-medium text-ink" title={fullName}>
-                          {fullName}
+                  <li key={member.id} className="space-y-2.5 py-3.5 first:pt-0 last:pb-0">
+                    <div className="flex items-center gap-3">
+                      <span
+                        aria-hidden
+                        className="grid size-9 shrink-0 place-items-center rounded-full bg-sheet-sunk font-serif text-sm font-semibold text-ink"
+                      >
+                        {getMemberInitials(member)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p
+                            className="truncate text-[0.9375rem] font-medium text-ink"
+                            title={fullName}
+                          >
+                            {fullName}
+                          </p>
+                          <Badge tone={roleTone}>{roleLabel}</Badge>
+                          {isSelf && <Badge tone="marker">Siz</Badge>}
+                        </div>
+                        <p className="truncate text-sm text-graphite" title={member.eMail}>
+                          {member.eMail}
                         </p>
-                        {isFounder && <Badge tone="quink">Kurucu</Badge>}
-                        {isSelf && <Badge tone="marker">Siz</Badge>}
                       </div>
-                      <p className="truncate text-sm text-graphite" title={member.eMail}>
-                        {member.eMail}
-                      </p>
                     </div>
+
+                    {(showRoleSelect || showTransfer || showKick) && (
+                      <div className="flex flex-wrap items-center gap-2 pl-12">
+                        {showRoleSelect && (
+                          <select
+                            aria-label={`${fullName} rolünü değiştir`}
+                            value={member.role}
+                            disabled={isUpdatingRole || updateRoleMutation.isPending}
+                            onChange={(e) => {
+                              const nextRole = e.target.value as AssignableGroupRole;
+                              if (nextRole !== member.role && !updateRoleMutation.isPending) {
+                                updateRoleMutation.mutate({ userId: member.id, role: nextRole });
+                              }
+                            }}
+                            className="h-8 rounded-control bg-sheet px-2 text-xs font-medium text-ink shadow-[inset_0_0_0_1px_var(--color-rule-strong)] focus:outline-2 focus:outline-quink disabled:opacity-50"
+                          >
+                            {ASSIGNABLE_ROLES.map((r) => (
+                              <option key={r} value={r}>
+                                {GROUP_ROLE_LABELS[r]}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+
+                        {showTransfer && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            leadingIcon={<Crown className="size-3.5" />}
+                            onClick={() => setTransferTarget(member)}
+                            aria-label={`Kuruculuğu ${fullName} üyesine devret`}
+                            className="h-8 px-2 text-xs"
+                          >
+                            Devret
+                          </Button>
+                        )}
+
+                        {showKick && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            leadingIcon={<UserMinus className="size-3.5" />}
+                            onClick={() => setKickTarget(member)}
+                            aria-label={`${fullName} üyesini gruptan at`}
+                            className="h-8 px-2 text-xs text-danger hover:bg-danger-wash hover:text-danger"
+                          >
+                            At
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -298,6 +550,17 @@ export function GroupDetailPage() {
           )}
         </aside>
       </div>
+
+      {/* Modallar */}
+      {showInviteButton && (
+        <GroupInvitesModal
+          open={invitesModalOpen}
+          groupId={group.id}
+          groupName={group.name}
+          canManage={canManageInvites(myRole)}
+          onClose={() => setInvitesModalOpen(false)}
+        />
+      )}
 
       {isGroupOwner && (
         <UpdateGroupPasswordModal
@@ -308,10 +571,53 @@ export function GroupDetailPage() {
         />
       )}
 
+      {/* Kurucu ayrılma engeli yönlendirme modalı */}
+      <Modal
+        open={ownerLeaveBlockedOpen}
+        onClose={() => {
+          if (!deleteGroupMutation.isPending) setOwnerLeaveBlockedOpen(false);
+        }}
+        title="Önce kuruculuğu devretmelisiniz"
+        description="Grupta başka üyeler varken kurucu doğrudan ayrılamaz. Sağdaki üye listesinden kuruculuğu başka bir üyeye devredebilir veya grubu tamamen silebilirsiniz."
+        size="sm"
+        dismissible={!deleteGroupMutation.isPending}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setOwnerLeaveBlockedOpen(false)}
+              disabled={deleteGroupMutation.isPending}
+            >
+              Üyelere Dön
+            </Button>
+            <Button
+              variant="danger"
+              leadingIcon={<Trash2 className="size-4" />}
+              onClick={() => {
+                setOwnerLeaveBlockedOpen(false);
+                setConfirmDeleteGroupOpen(true);
+              }}
+            >
+              Grubu Sil
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-graphite">
+          Kuruculuğu devrettiğinizde rolünüz otomatik olarak <strong>Yönetici</strong> olur ve
+          ardından gruptan ayrılabilirsiniz.
+        </p>
+      </Modal>
+
+      {/* Normal ayrılma / tek üye kurucu ayrılma onayı */}
       <ConfirmDialog
         open={confirmLeaveOpen}
         title="Gruptan ayrılınsın mı?"
-        description={`“${group.name}” grubundan ayrılacaksınız. Tekrar katılmak için grup adı ve şifresi gerekecek.`}
+        description={
+          isGroupOwner && members.length <= 1
+            ? `“${group.name}” grubundaki tek üyesiniz. Ayrıldığınızda grup otomatik olarak silinecek; kişisel notlarınız korunacaktır.`
+            : `“${group.name}” grubundan ayrılacaksınız. Tekrar katılmak için davet kodu veya grup şifresi gerekecek.`
+        }
         confirmLabel="Gruptan Ayrıl"
         loading={leaveMutation.isPending}
         onConfirm={() => {
@@ -319,6 +625,79 @@ export function GroupDetailPage() {
         }}
         onCancel={() => {
           if (!leaveMutation.isPending) setConfirmLeaveOpen(false);
+        }}
+      />
+
+      {/* Grubu tamamen silme onayı */}
+      <ConfirmDialog
+        open={confirmDeleteGroupOpen}
+        title="Grup tamamen silinsin mi?"
+        description={`“${group.name}” grubu ve aktif davetleri kalıcı olarak silinecek. Üyelerin kişisel notları ve dosyaları silinmez.`}
+        confirmLabel="Grubu Sil"
+        loading={deleteGroupMutation.isPending}
+        onConfirm={() => {
+          if (!deleteGroupMutation.isPending) deleteGroupMutation.mutate(group.id);
+        }}
+        onCancel={() => {
+          if (!deleteGroupMutation.isPending) setConfirmDeleteGroupOpen(false);
+        }}
+      />
+
+      {/* Üye atma onayı */}
+      <ConfirmDialog
+        open={kickTarget !== null}
+        title="Üye gruptan çıkarılsın mı?"
+        description={
+          kickTarget
+            ? `${kickTarget.name} ${kickTarget.surName} bu gruptan çıkarılacak.`
+            : undefined
+        }
+        confirmLabel="Gruptan At"
+        loading={kickMutation.isPending}
+        onConfirm={() => {
+          if (kickTarget && !kickMutation.isPending) kickMutation.mutate(kickTarget.id);
+        }}
+        onCancel={() => {
+          if (!kickMutation.isPending) setKickTarget(null);
+        }}
+      />
+
+      {/* Kuruculuk devri onayı */}
+      <ConfirmDialog
+        open={transferTarget !== null}
+        title="Kuruculuk devredilsin mi?"
+        description={
+          transferTarget
+            ? `“${group.name}” grubunun kuruculuğu ${transferTarget.name} ${transferTarget.surName} üyesine devredilecek. Sizin rolünüz Yönetici (ADMIN) olarak güncellenecek.`
+            : undefined
+        }
+        confirmLabel="Kuruculuğu Devret"
+        tone="primary"
+        loading={transferMutation.isPending}
+        onConfirm={() => {
+          if (transferTarget && !transferMutation.isPending) {
+            transferMutation.mutate(transferTarget.id);
+          }
+        }}
+        onCancel={() => {
+          if (!transferMutation.isPending) setTransferTarget(null);
+        }}
+      />
+
+      {/* Moderasyon: başkasının notunu gruptan çıkarma onayı */}
+      <ConfirmDialog
+        open={moderatePageTarget !== null}
+        title="Not gruptan çıkarılsın mı?"
+        description="Bu işlem notu yalnızca bu gruptan çıkarır; not sahibinin kişisel notu ve dosyaları silinmez."
+        confirmLabel="Gruptan Çıkar"
+        loading={moderateRemovePageMutation.isPending}
+        onConfirm={() => {
+          if (moderatePageTarget && !moderateRemovePageMutation.isPending) {
+            moderateRemovePageMutation.mutate(moderatePageTarget.id);
+          }
+        }}
+        onCancel={() => {
+          if (!moderateRemovePageMutation.isPending) setModeratePageTarget(null);
         }}
       />
     </div>
@@ -329,14 +708,24 @@ function GroupNoteRow({
   page,
   groupId,
   isOwner,
+  canModerate,
+  canFork,
+  copying,
   onView,
   onEdit,
+  onCopy,
+  onModerateRemove,
 }: {
   page: PageResponse;
   groupId: number;
   isOwner: boolean;
+  canModerate: boolean;
+  canFork: boolean;
+  copying: boolean;
   onView: () => void;
   onEdit: () => void;
+  onCopy: () => void;
+  onModerateRemove: () => void;
 }) {
   const attachmentCount = page.attachments?.length ?? 0;
 
@@ -391,6 +780,31 @@ function GroupNoteRow({
               aria-label={`“${page.title}” grup notunu düzenle`}
             >
               Düzenle
+            </Button>
+          )}
+          {canFork && (
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={copying}
+              loadingText="Kopyalanıyor"
+              leadingIcon={<CopyPlus className="size-3.5" />}
+              onClick={onCopy}
+              aria-label={`“${page.title}” notunu kendi notlarıma kopyala`}
+            >
+              Notlarıma Kopyala
+            </Button>
+          )}
+          {canModerate && (
+            <Button
+              variant="ghost"
+              size="sm"
+              leadingIcon={<FolderMinus className="size-3.5" />}
+              onClick={onModerateRemove}
+              aria-label={`“${page.title}” notunu gruptan çıkar`}
+              className="text-danger hover:bg-danger-wash hover:text-danger"
+            >
+              Gruptan Çıkar
             </Button>
           )}
         </div>

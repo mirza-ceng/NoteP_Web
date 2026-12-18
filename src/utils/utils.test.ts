@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LIMITS,
   collectErrors,
+  extractInviteToken,
   hasErrors,
   validateEmail,
   validateFileSize,
@@ -14,6 +15,7 @@ import {
   validatePasswordMatch,
   validatePersonName,
 } from './validators';
+import { buildInviteUrl } from '@/features/groups/groupRoles';
 import { formatConversationDate, formatFileSize, formatMessageTime, parseApiDate } from './formatters';
 
 describe('validators', () => {
@@ -67,6 +69,16 @@ describe('validators', () => {
     expect(Object.keys(errors)).toEqual(['title']);
     expect(hasErrors(errors)).toBe(true);
     expect(hasErrors({})).toBe(false);
+  });
+
+  it('QR davet bağlantısı BASE_URL alt yolunu korur ve extractInviteToken her biçimi ayrıştırır', () => {
+    const rootUrl = buildInviteUrl('tok_123', '/', 'http://localhost:5173');
+    const ghPagesUrl = buildInviteUrl('tok_123', '/NoteP-Web/', 'https://user.github.io');
+    expect(rootUrl).toBe('http://localhost:5173/groups/join?token=tok_123');
+    expect(ghPagesUrl).toBe('https://user.github.io/NoteP-Web/groups/join?token=tok_123');
+    expect(extractInviteToken('tok_123')).toBe('tok_123');
+    expect(extractInviteToken(rootUrl)).toBe('tok_123');
+    expect(extractInviteToken(ghPagesUrl)).toBe('tok_123');
   });
 });
 

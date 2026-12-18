@@ -282,4 +282,69 @@ describe('Faz 3 — Auth yaşam döngüsü ve rota korumaları', () => {
       expect(app.container.querySelector('h1')?.textContent).toBe('Giriş yap');
     },
   );
+
+  it('oturumsuz QR davet bağlantısında /login → /register → /login geçişinde hedefi korur ve giriş sonrası /groups/join ekranına döndürür', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request) => {
+        const u = String(url);
+        if (u.endsWith('/api/auth/register')) return json({ message: 'Kayıt başarılı' });
+        if (u.endsWith('/api/auth/login')) return new Response('jwt.new.user', { status: 200 });
+        if (u.endsWith('/api/auth/me')) {
+          return json({ id: 55, name: 'Kerem', surName: 'Demir', eMail: 'kerem@uni.edu.tr' });
+        }
+        return json({}, 404);
+      }),
+    );
+
+    const app = await mountApp('/groups/join?token=tok_qr_redirect_77');
+    await flush();
+
+    // 1. /login ekranına düşer ve davet bilgi mesajını gösterir
+    expect(app.getPath()).toBe('/login');
+    expect(app.container.textContent).toContain('Giriş yaptıktan sonra grup davetine yönlendirileceksiniz.');
+
+    // 2. "Kayıt ol" bağlantısına geçer, state.from korunur
+    await act(async () => {
+      app.container.querySelector<HTMLAnchorElement>('a[href="/register"]')!.click();
+    });
+    await flush();
+    expect(app.getPath()).toBe('/register');
+    expect(app.container.textContent).toContain('Hesabınızı oluşturup giriş yaptıktan sonra grup davetine yönlendirileceksiniz.');
+
+    // 3. Kayıt olur -> /login'e e-posta ve from korunarak döner
+    await act(async () => {
+      setInputValue(app.container.querySelector('input[name="given-name"]')!, 'Kerem');
+      setInputValue(app.container.querySelector('input[name="family-name"]')!, 'Demir');
+      setInputValue(app.container.querySelector('input[name="email"]')!, 'kerem@uni.edu.tr');
+      setInputValue(app.container.querySelector('input[name="new-password"]')!, 'Sifre123');
+      setInputValue(app.container.querySelector('input[name="confirm-password"]')!, 'Sifre123');
+    });
+    await act(async () => {
+      app.container
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flush();
+
+    expect(app.getPath()).toBe('/login');
+    expect(app.container.textContent).toContain('Giriş yaptıktan sonra grup davetine yönlendirileceksiniz.');
+    expect(app.container.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('kerem@uni.edu.tr');
+
+    // 4. Giriş yapar -> otomatik /groups/join?token=tok_qr_redirect_77 sayfasına döner ve token dolu gelir
+    await act(async () => {
+      setInputValue(app.container.querySelector('input[name="password"]')!, 'Sifre123');
+    });
+    await act(async () => {
+      app.container
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flush();
+
+    expect(app.getPath()).toBe('/groups/join');
+    expect(
+      app.container.querySelector<HTMLInputElement>('input[name="deep-link-invite-token"]')?.value,
+    ).toBe('tok_qr_redirect_77');
+  });
 });

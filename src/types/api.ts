@@ -44,6 +44,24 @@ export interface GroupPasswordUpdateRequest {
   password: string;
 }
 
+export type GroupRole = 'OWNER' | 'ADMIN' | 'MEMBER' | 'VIEWER';
+export type AssignableGroupRole = 'ADMIN' | 'MEMBER' | 'VIEWER';
+export type InviteDefaultRole = 'MEMBER' | 'VIEWER';
+
+export interface GroupRoleUpdateRequest {
+  role: AssignableGroupRole;
+}
+
+export interface GroupInviteRequest {
+  defaultRole?: InviteDefaultRole;
+  expiresInMinutes?: number;
+  maxUses?: number | null;
+}
+
+export interface JoinByInviteRequest {
+  token: string;
+}
+
 /** `pageIds` boşsa ve `conversationId` null ise gövdeye eklenmez (bkz. `buildChatRequest`). */
 export interface ChatRequest {
   message: string;
@@ -79,13 +97,37 @@ export interface PageResponse {
   attachments?: AttachmentResponse[] | null;
 }
 
+export interface GroupMemberResponse {
+  id: number;
+  name: string;
+  surName: string;
+  eMail: string;
+  role: GroupRole;
+  joinedAt: ApiDateTime | null;
+}
+
 export interface GroupResponse {
   id: number;
   name: string;
   ownerId?: number | null;
   ownerName?: string | null;
-  members: UserResponse[];
+  members: GroupMemberResponse[];
   pages: PageResponse[];
+}
+
+export interface GroupInviteResponse {
+  id: number;
+  token: string;
+  groupId: number;
+  groupName: string;
+  createdById: number;
+  createdByName: string;
+  defaultRole: InviteDefaultRole;
+  expiresAt: ApiDateTime;
+  maxUses: number | null;
+  usedCount: number;
+  revoked: boolean;
+  createdAt: ApiDateTime | null;
 }
 
 export interface ChatResponse {

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Mail } from 'lucide-react';
+import { Mail, QrCode } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { FormAlert } from '@/components/FormAlert';
 import { getErrorMessage } from '@/api/httpClient';
@@ -14,7 +14,10 @@ type Field = 'email' | 'password';
 export function LoginPage() {
   const { login } = useAuth();
   const location = useLocation();
-  const initialEmail = (location.state as LocationState)?.email ?? '';
+  const locationState = location.state as LocationState;
+  const initialEmail = locationState?.email ?? '';
+  const from = locationState?.from;
+  const isGroupInviteRedirect = Boolean(from?.startsWith('/groups/join'));
 
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
@@ -50,13 +53,23 @@ export function LoginPage() {
       intro={
         <>
           Hesabın yok mu?{' '}
-          <Link to="/register" className="font-medium text-quink underline-offset-4 hover:underline">
+          <Link
+            to="/register"
+            state={from ? ({ from } satisfies LocationState) : undefined}
+            className="font-medium text-quink underline-offset-4 hover:underline"
+          >
             Kayıt ol
           </Link>
         </>
       }
     >
       <form noValidate onSubmit={onSubmit} className="space-y-5">
+        {isGroupInviteRedirect && (
+          <div className="flex items-start gap-2.5 rounded-control bg-quink-wash px-3.5 py-2.5 text-sm text-quink-deep">
+            <QrCode className="mt-0.5 size-4 shrink-0" />
+            <span>Giriş yaptıktan sonra grup davetine yönlendirileceksiniz.</span>
+          </div>
+        )}
         <FormAlert message={formError} />
         <Input
           label="E-posta"

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { QrCode } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Input } from '@/components/ui';
 import { FormAlert } from '@/components/FormAlert';
@@ -30,6 +31,9 @@ const serverFieldMap: Record<string, Field> = {
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as LocationState)?.from;
+  const isGroupInviteRedirect = Boolean(from?.startsWith('/groups/join'));
   const [values, setValues] = useState<Record<Field, string>>({
     name: '',
     surName: '',
@@ -69,7 +73,10 @@ export function RegisterPage() {
         password: values.password,
       });
       toast.success('Kayıt başarılı! Şimdi giriş yapabilirsiniz.');
-      navigate('/login', { replace: true, state: { email } satisfies LocationState });
+      navigate('/login', {
+        replace: true,
+        state: { email, ...(from ? { from } : {}) } satisfies LocationState,
+      });
     } catch (error) {
       const fieldErrors: Partial<Record<Field, string>> = {};
       if (isApiError(error)) {
@@ -90,13 +97,23 @@ export function RegisterPage() {
       intro={
         <>
           Zaten hesabın var mı?{' '}
-          <Link to="/login" className="font-medium text-quink underline-offset-4 hover:underline">
+          <Link
+            to="/login"
+            state={from ? ({ from } satisfies LocationState) : undefined}
+            className="font-medium text-quink underline-offset-4 hover:underline"
+          >
             Giriş yap
           </Link>
         </>
       }
     >
       <form noValidate onSubmit={onSubmit} className="space-y-5">
+        {isGroupInviteRedirect && (
+          <div className="flex items-start gap-2.5 rounded-control bg-quink-wash px-3.5 py-2.5 text-sm text-quink-deep">
+            <QrCode className="mt-0.5 size-4 shrink-0" />
+            <span>Hesabınızı oluşturup giriş yaptıktan sonra grup davetine yönlendirileceksiniz.</span>
+          </div>
+        )}
         <FormAlert message={formError} />
         <div className="grid gap-5 sm:grid-cols-2">
           <Input

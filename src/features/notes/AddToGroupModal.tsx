@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Users } from 'lucide-react';
+import { CheckCircle2, Eye, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { groupsApi } from '@/api/groupsApi';
 import { getErrorMessage } from '@/api/httpClient';
 import { pagesApi } from '@/api/pagesApi';
 import { queryKeys } from '@/api/queryKeys';
 import { Badge, Button, ErrorState, Modal, Skeleton } from '@/components/ui';
+import { useCurrentUser } from '@/features/auth/AuthContext';
+import { canShareToGroup, getMyGroupRole } from '@/features/groups/groupRoles';
 import type { PageResponse } from '@/types/api';
 
 type AddToGroupModalProps = {
@@ -29,6 +31,7 @@ export function AddToGroupModal({
 }: AddToGroupModalProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const currentUser = useCurrentUser();
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
 
   const groupsQuery = useQuery({
@@ -49,8 +52,13 @@ export function AddToGroupModal({
   const groups = groupsQuery.data ?? [];
   const existingSet = useMemo(() => new Set(existingGroupIds), [existingGroupIds]);
   const availableGroups = useMemo(
-    () => groups.filter((g) => !existingSet.has(g.id)),
-    [groups, existingSet],
+    () =>
+      groups.filter((g) => {
+        if (existingSet.has(g.id)) return false;
+        const myRole = getMyGroupRole(g, currentUser.id);
+        return myRole ? canShareToGroup(myRole) : true;
+      }),
+    [groups, existingSet, currentUser.id],
   );
 
   useEffect(() => {
@@ -172,7 +180,7 @@ export function AddToGroupModal({
         <div className="space-y-3 py-1">
           {!hasAvailableGroups && (
             <p className="rounded-control bg-sheet-sunk/70 px-3.5 py-2.5 text-sm text-graphite">
-              Bu not üye olduğunuz tüm gruplarda zaten paylaşılmış.
+              Not paylaşabileceğiniz uygun bir grup kalmadı. (Paylaşılmış veya yalnızca izleyici olduğunuz gruplar seçilemez.)
             </p>
           )}
           <ul className="space-y-2">
@@ -180,12 +188,15 @@ export function AddToGroupModal({
               const memberCount = group.members?.length ?? 0;
               const noteCount = group.pages?.length ?? 0;
               const alreadyShared = existingSet.has(group.id);
-              const checked = !alreadyShared && selectedGroupId === group.id;
+              const myRole = getMyGroupRole(group, currentUser.id);
+              const isViewerOnly = myRole === 'VIEWER';
+              const disabled = alreadyShared || isViewerOnly;
+              const checked = !disabled && selectedGroupId === group.id;
               return (
                 <li key={group.id}>
                   <label
                     className={
-                      alreadyShared
+                      disabled
                         ? 'flex cursor-default items-center gap-3 rounded-control bg-sheet-sunk/50 px-3.5 py-3 opacity-75 shadow-[inset_0_0_0_1px_var(--color-rule)]'
                         : 'flex cursor-pointer items-center gap-3 rounded-control px-3.5 py-3 shadow-[inset_0_0_0_1px_var(--color-rule)] transition-colors hover:bg-sheet-sunk/50 has-checked:bg-quink-wash has-checked:shadow-[inset_0_0_0_2px_var(--color-quink)]'
                     }
@@ -193,7 +204,7 @@ export function AddToGroupModal({
                     <input
                       type="radio"
                       name="target-group"
-                      disabled={alreadyShared}
+                      disabled={disabled}
                       checked={checked}
                       onChange={() => setSelectedGroupId(group.id)}
                       className="accent-quink"
@@ -204,11 +215,15 @@ export function AddToGroupModal({
                         {memberCount} üye, {noteCount} not
                       </p>
                     </div>
-                    {alreadyShared && (
+                    {alreadyShared ? (
                       <Badge tone="neutral" icon={<CheckCircle2 />}>
                         Paylaşıldı
                       </Badge>
-                    )}
+                    ) : isViewerOnly ? (
+                      <Badge tone="neutral" icon={<Eye />}>
+                        İzleyici
+                      </Badge>
+                    ) : null}
                   </label>
                 </li>
               );

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, FolderMinus, FolderPlus, Pencil, Trash2, UserRound, Users, X } from 'lucide-react';
+import { ArrowLeft, CopyPlus, FolderMinus, FolderPlus, Pencil, Trash2, UserRound, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { groupsApi } from '@/api/groupsApi';
 import { getErrorMessage } from '@/api/httpClient';
@@ -109,6 +109,18 @@ export function NoteDetailPage() {
     },
   });
 
+  const copyFromGroupMutation = useMutation({
+    mutationFn: ({ groupId, id }: { groupId: number; id: number }) =>
+      groupsApi.copyPageFromGroup(groupId, id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pages.myList });
+      toast.success("Not ekleriyle birlikte 'Notlarım' bölümüne kopyalandı.");
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, 'Not kopyalanamadı.'));
+    },
+  });
+
   const backTo = locationState?.fromGroupId ? `/groups/${locationState.fromGroupId}` : '/notes';
   const backLabel = locationState?.fromGroupId ? 'Gruba dön' : 'Notlara dön';
 
@@ -183,6 +195,7 @@ export function NoteDetailPage() {
   const page = resolved.page;
   const isOwner = page.ownerId === currentUser.id;
   const groupIds = page.groupIds ?? [];
+  const forkGroupId = locationState?.fromGroupId ?? groupIds[0] ?? null;
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 sm:py-10">
@@ -194,6 +207,23 @@ export function NoteDetailPage() {
           <ArrowLeft className="size-4" />
           {backLabel}
         </Link>
+
+        {!isOwner && forkGroupId !== null && (
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={copyFromGroupMutation.isPending}
+            loadingText="Kopyalanıyor"
+            leadingIcon={<CopyPlus className="size-4" />}
+            onClick={() => {
+              if (!copyFromGroupMutation.isPending) {
+                copyFromGroupMutation.mutate({ groupId: forkGroupId, id: page.id });
+              }
+            }}
+          >
+            Notlarıma Kopyala
+          </Button>
+        )}
 
         {isOwner && (
           <div className="flex flex-wrap items-center gap-2">

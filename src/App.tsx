@@ -8,6 +8,7 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { RegisterPage } from '@/features/auth/RegisterPage';
 import { GroupDetailPage } from '@/features/groups/GroupDetailPage';
 import { GroupsListPage } from '@/features/groups/GroupsListPage';
+import { JoinByInvitePage } from '@/features/groups/JoinByInvitePage';
 import { NoteDetailPage } from '@/features/notes/NoteDetailPage';
 import { NoteFormPage } from '@/features/notes/NoteFormPage';
 import { NotesListPage } from '@/features/notes/NotesListPage';
@@ -34,6 +35,7 @@ export default function App() {
           <Route path="/notes/:pageId/edit" element={<NoteFormPage />} />
 
           <Route path="/groups" element={<GroupsListPage />} />
+          <Route path="/groups/join" element={<JoinByInvitePage />} />
           <Route path="/groups/:groupId" element={<GroupDetailPage />} />
           <Route path="/groups/:groupId/pages/:pageId/edit" element={<NoteFormPage />} />
 
