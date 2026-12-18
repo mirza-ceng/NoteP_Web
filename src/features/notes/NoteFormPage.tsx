@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Lock, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,7 +9,16 @@ import { pagesApi } from '@/api/pagesApi';
 import { queryKeys } from '@/api/queryKeys';
 import { FormAlert } from '@/components/FormAlert';
 import { PageContainer } from '@/components/layout/PageContainer';
-import { Badge, Button, EmptyState, ErrorState, Input, Skeleton, Textarea } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Input,
+  Skeleton,
+  Textarea,
+} from '@/components/ui';
 import { useCurrentUser } from '@/features/auth/AuthContext';
 import type { GroupResponse, PageRequest, PageResponse } from '@/types/api';
 import {
@@ -57,6 +66,22 @@ export function NoteFormPage() {
   );
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+
+  const isDirty = useMemo(() => {
+    if (isCreateMode) {
+      return title.trim().length > 0 || content.trim().length > 0;
+    }
+    if (!resolved.page) return false;
+    return title !== resolved.page.title || content !== resolved.page.content;
+  }, [isCreateMode, title, content, resolved.page]);
+
+  const wordCount = useMemo(() => {
+    const trimmed = content.trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
+  }, [content]);
+
+  const estimatedMinutes = wordCount > 0 ? Math.max(1, Math.ceil(wordCount / 200)) : 0;
 
   useEffect(() => {
     if (!isCreateMode && resolved.page && hydratedId !== resolved.page.id) {
@@ -161,6 +186,62 @@ export function NoteFormPage() {
     },
   });
 
+  const triggerSubmit = useCallback(() => {
+    if (saveMutation.isPending) return;
+
+    const nextErrors = collectErrors<Field>({
+      title: validateNoteTitle(title),
+      content: validateNoteContent(content),
+    });
+    setErrors(nextErrors);
+    setFormError(null);
+    if (hasErrors(nextErrors)) return;
+
+    saveMutation.mutate({
+      title: title.trim(),
+      content: content.trim(),
+    });
+  }, [saveMutation, title, content]);
+
+  const goBack = useCallback(() => {
+    navigate(backHref, {
+      state:
+        !isCreateMode && resolved.page
+          ? ({ page: resolved.page } satisfies PageLocationState)
+          : undefined,
+    });
+  }, [navigate, backHref, isCreateMode, resolved.page]);
+
+  const requestLeave = useCallback(() => {
+    if (saveMutation.isPending) return;
+    if (isDirty) {
+      setConfirmLeaveOpen(true);
+    } else {
+      goBack();
+    }
+  }, [saveMutation.isPending, isDirty, goBack]);
+
+  useEffect(() => {
+    if (!isDirty || saveMutation.isPending || saveMutation.isSuccess) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty, saveMutation.isPending, saveMutation.isSuccess]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        triggerSubmit();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [triggerSubmit]);
+
   if (!isCreateMode && (pageId === null || (rawGroupId !== undefined && groupId === null))) {
     return (
       <PageContainer title="Not bulunamadı">
@@ -251,38 +332,22 @@ export function NoteFormPage() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (saveMutation.isPending) return;
-
-    const nextErrors = collectErrors<Field>({
-      title: validateNoteTitle(title),
-      content: validateNoteContent(content),
-    });
-    setErrors(nextErrors);
-    setFormError(null);
-    if (hasErrors(nextErrors)) return;
-
-    saveMutation.mutate({
-      title: title.trim(),
-      content: content.trim(),
-    });
+    triggerSubmit();
   };
 
   return (
     <PageContainer
       title={isCreateMode ? 'Yeni not' : 'Notu düzenle'}
       actions={
-        <Link
-          to={backHref}
-          state={
-            !isCreateMode && resolved.page
-              ? ({ page: resolved.page } satisfies PageLocationState)
-              : undefined
-          }
-          className="inline-flex h-10 items-center gap-2 rounded-control px-3 text-[0.9375rem] font-medium text-graphite hover:bg-sheet-sunk hover:text-ink"
+        <button
+          type="button"
+          disabled={saveMutation.isPending}
+          onClick={requestLeave}
+          className="inline-flex h-10 items-center gap-2 rounded-control px-3 text-[0.9375rem] font-medium text-graphite hover:bg-sheet-sunk hover:text-ink disabled:opacity-50"
         >
           <ArrowLeft className="size-4" />
           {backLabel}
-        </Link>
+        </button>
       }
     >
       <form
@@ -331,30 +396,50 @@ export function NoteFormPage() {
           disabled={saveMutation.isPending}
         />
 
-        <div className="flex flex-col-reverse gap-2.5 border-t border-rule pt-5 sm:flex-row sm:justify-end">
-          <Button
-            variant="secondary"
-            disabled={saveMutation.isPending}
-            onClick={() =>
-              navigate(backHref, {
-                state:
-                  !isCreateMode && resolved.page
-                    ? ({ page: resolved.page } satisfies PageLocationState)
-                    : undefined,
-              })
-            }
-          >
-            Vazgeç
-          </Button>
-          <Button
-            type="submit"
-            loading={saveMutation.isPending}
-            loadingText={isCreateMode ? 'Oluşturuluyor' : 'Kaydediliyor'}
-          >
-            {isCreateMode ? 'Notu oluştur' : 'Değişiklikleri kaydet'}
-          </Button>
+        <div className="flex flex-col gap-3 border-t border-rule pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-graphite tabular-nums">
+            <span>
+              {wordCount} kelime{estimatedMinutes > 0 ? ` · ~${estimatedMinutes} dk okuma` : ''}
+            </span>
+            {isDirty && (
+              <span className="inline-flex items-center gap-1 text-quink">
+                • Kaydedilmedi
+              </span>
+            )}
+            <span className="hidden text-pencil sm:inline">Ctrl+S ile kaydet</span>
+          </div>
+
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <Button
+              variant="secondary"
+              disabled={saveMutation.isPending}
+              onClick={requestLeave}
+            >
+              Vazgeç
+            </Button>
+            <Button
+              type="submit"
+              loading={saveMutation.isPending}
+              loadingText={isCreateMode ? 'Oluşturuluyor' : 'Kaydediliyor'}
+            >
+              {isCreateMode ? 'Notu oluştur' : 'Değişiklikleri kaydet'}
+            </Button>
+          </div>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmLeaveOpen}
+        title="Kaydedilmemiş değişiklikler var"
+        description="Bu sayfadan çıkarsanız yaptığınız değişiklikler kaybolacak. Yine de çıkmak istiyor musunuz?"
+        confirmLabel="Çık ve Vazgeç"
+        cancelLabel="Yazmaya Devam Et"
+        onConfirm={() => {
+          setConfirmLeaveOpen(false);
+          goBack();
+        }}
+        onCancel={() => setConfirmLeaveOpen(false)}
+      />
     </PageContainer>
   );
 }

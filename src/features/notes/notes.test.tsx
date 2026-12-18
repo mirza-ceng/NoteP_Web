@@ -626,4 +626,58 @@ describe('Faz 4 — Kişisel Notlar, Not Detayı, Sahiplik ve Dosya Ekleri', () 
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(localStorage.getItem('notep_theme')).toBe('dark');
   });
+
+  it('not editöründe kaydedilmemiş değişiklik koruması, canlı kelime sayacı ve Ctrl+S kısayolu çalışır', async () => {
+    const createdPayloads: unknown[] = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+        const u = String(url);
+        const method = init?.method ?? 'GET';
+        if (u.endsWith('/api/auth/me')) return json(CURRENT_USER);
+        if (u.endsWith('/api/pages/my-list')) return json([]);
+        if (u.endsWith('/api/groups/my-groups')) return json([]);
+        if (u.endsWith('/api/pages/save') && method === 'POST') {
+          createdPayloads.push(JSON.parse(String(init?.body)));
+          return json({ message: 'Not oluşturuldu.' });
+        }
+        return json({}, 404);
+      }),
+    );
+
+    const app = await mountAuthedApp('/notes/new');
+    await flush();
+
+    // Başlık ve içerik yaz -> kelime sayısı ve "Kaydedilmedi" görünür
+    await act(async () => {
+      setFieldValue(app.container.querySelector('input[name="title"]')!, 'Hızlı Not');
+      setFieldValue(
+        app.container.querySelector('textarea[name="content"]')!,
+        'Bir iki üç dört beş',
+      );
+    });
+    expect(app.container.textContent).toContain('5 kelime');
+    expect(app.container.textContent).toContain('Kaydedilmedi');
+
+    // Vazgeç -> onay diyaloğu açılır, "Yazmaya Devam Et" ile formda kalınır
+    await act(async () => {
+      findButtonByText(app.container, 'Vazgeç')!.click();
+    });
+    const guardDialog = getOpenDialog(app.container);
+    expect(guardDialog.textContent).toContain('Kaydedilmemiş değişiklikler var');
+    await act(async () => {
+      findButtonByText(guardDialog, 'Yazmaya Devam Et')!.click();
+    });
+    expect(app.getPath()).toBe('/notes/new');
+
+    // Ctrl+S ile kaydet -> POST /api/pages/create çağrılır
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+    });
+    await flush();
+
+    expect(createdPayloads).toEqual([{ title: 'Hızlı Not', content: 'Bir iki üç dört beş' }]);
+    expect(app.getPath()).toBe('/notes');
+  });
 });
