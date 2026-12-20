@@ -4,6 +4,11 @@ import type {
   ChatRequest,
   ChatResponse,
   ConversationSummaryResponse,
+  LiveSessionRequest,
+  LiveSessionResponse,
+  LiveToolSearchRequest,
+  LiveToolSearchResponse,
+  LiveTurnSyncRequest,
 } from '@/types/api';
 
 /** Yapay zeka yanıtı ve Render soğuk başlangıcı için geniş zaman aşımı. */
@@ -39,4 +44,47 @@ export const chatApi = {
   /** Backend `204 No Content` döner. */
   deleteConversation: (conversationId: number) =>
     http.delete<void>(`/api/chat/conversations/${conversationId}`),
+
+  // ---------- Gemini 4 Live Sesli Asistan (Faz 6) ----------
+
+  createLiveSession: (req: LiveSessionRequest = {}) => {
+    const body: LiveSessionRequest = {};
+    if (req.conversationId !== null && req.conversationId !== undefined) {
+      body.conversationId = req.conversationId;
+    }
+    if (req.pageIds && req.pageIds.length > 0) {
+      body.pageIds = req.pageIds;
+    }
+    if (req.voiceName && req.voiceName.trim()) {
+      body.voiceName = req.voiceName.trim();
+    }
+    return http.post<LiveSessionResponse>('/api/chat/live/session', body, {
+      timeoutMs: CHAT_TIMEOUT_MS,
+    });
+  },
+
+  liveSearchNotes: (req: LiveToolSearchRequest) => {
+    const body: LiveToolSearchRequest = { query: req.query };
+    if (req.excludedPageIds && req.excludedPageIds.length > 0) {
+      body.excludedPageIds = req.excludedPageIds;
+    }
+    return http.post<LiveToolSearchResponse>('/api/chat/live/tool/search-notes', body);
+  },
+
+  syncLiveTurn: (conversationId: number, req: LiveTurnSyncRequest) => {
+    const body: LiveTurnSyncRequest = {};
+    if (req.userTranscript && req.userTranscript.trim()) {
+      body.userTranscript = req.userTranscript.trim();
+    }
+    if (req.assistantTranscript && req.assistantTranscript.trim()) {
+      body.assistantTranscript = req.assistantTranscript.trim();
+    }
+    if (req.interrupted !== undefined) {
+      body.interrupted = req.interrupted;
+    }
+    return http.post<ChatMessageResponse[]>(
+      `/api/chat/conversations/${conversationId}/live-turns`,
+      body,
+    );
+  },
 };

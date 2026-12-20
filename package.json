@@ -14,6 +14,7 @@
   "dependencies": {
     "@fontsource-variable/literata": "^5.3.1",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@google/genai": "^3.12.0",
     "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^1.89.0",
     "qrcode.react": "^4.2.0",

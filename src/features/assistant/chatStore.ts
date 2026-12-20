@@ -173,6 +173,35 @@ export const chatStore = {
     }));
   },
 
+  /** Sesli oturum yeni bir konuşma oluşturduğunda aktif conversationId'yi günceller. */
+  setActiveConversationId(conversationId: number) {
+    setState((prev) => {
+      if (prev.conversationId === conversationId) return prev;
+      return {
+        ...prev,
+        conversationId,
+      };
+    });
+  },
+
+  /** `live-turns` ucundan dönen kaydedilmiş mesajları yinelenmeden zaman çizelgesine ekler. */
+  appendServerMessages(conversationId: number, items: ChatMessageResponse[]) {
+    if (items.length === 0) return;
+    const mapped = toUiMessages(items);
+    setState((prev) => {
+      const targetConvId = prev.conversationId ?? conversationId;
+      if (targetConvId !== conversationId) return prev;
+      const existingIds = new Set(prev.messages.map((m) => m.id));
+      const fresh = mapped.filter((m) => !existingIds.has(m.id));
+      if (fresh.length === 0 && prev.conversationId === conversationId) return prev;
+      return {
+        ...prev,
+        conversationId,
+        messages: fresh.length > 0 ? [...prev.messages, ...fresh] : prev.messages,
+      };
+    });
+  },
+
   /** Geçmişten silinen konuşma aktif konuşmaysa ekranı sıfırlar (seçili bağlam korunur). */
   handleDeletedConversation(deletedId: number): boolean {
     if (state.conversationId !== deletedId) return false;

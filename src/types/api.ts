@@ -162,3 +162,49 @@ export interface ApiErrorBody {
   path?: string;
   validationErrors?: Record<string, string>;
 }
+
+// ---------- Gemini 4 Live Sesli Asistan (Faz 6) ----------
+
+export type LiveHistoryRole = 'user' | 'model';
+
+export interface LiveSessionRequest {
+  conversationId?: number | null;
+  pageIds?: number[] | null;
+  voiceName?: string | null;
+}
+
+export interface LiveHistoryTurn {
+  role: LiveHistoryRole;
+  text: string;
+}
+
+export interface LiveSessionResponse {
+  conversationId: number;
+  ephemeralToken: string;
+  model: string;
+  expiresAt: ApiDateTime;
+  initialHistory: LiveHistoryTurn[];
+}
+
+export interface LiveToolSearchRequest {
+  query: string;
+  excludedPageIds?: number[] | null;
+}
+
+export interface LiveRetrievedChunkDto {
+  pageId: number;
+  pageTitle: string;
+  chunkIndex: number;
+  content: string;
+  similarity: number;
+}
+
+export interface LiveToolSearchResponse {
+  chunks: LiveRetrievedChunkDto[];
+}
+
+export interface LiveTurnSyncRequest {
+  userTranscript?: string | null;
+  assistantTranscript?: string | null;
+  interrupted?: boolean;
+}

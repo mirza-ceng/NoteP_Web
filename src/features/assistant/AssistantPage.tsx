@@ -5,6 +5,7 @@ import {
   BookOpen,
   Eraser,
   MessagesSquare,
+  Mic,
   PanelLeft,
   Plus,
   SendHorizontal,
@@ -16,9 +17,12 @@ import { queryKeys } from '@/api/queryKeys';
 import { Badge, Button, EmptyState, Skeleton } from '@/components/ui';
 import type { ConversationSummaryResponse } from '@/types/api';
 import { ConversationSidebar } from './ConversationSidebar';
+import { LiveTranscriptBubbles } from './LiveTranscriptBubbles';
+import { LiveVoicePanel } from './LiveVoicePanel';
 import { AssistantThinkingBubble, MessageBubble } from './MessageBubble';
 import { PageContextModal } from './PageContextModal';
 import { chatStore, toUiMessages, useChatStore } from './chatStore';
+import { liveVoiceStore, useLiveVoiceStore } from './live/liveVoiceStore';
 
 function parsePositiveInt(raw: string | undefined): number | null {
   if (!raw) return null;
@@ -33,11 +37,41 @@ export function AssistantPage() {
   const queryClient = useQueryClient();
 
   const session = useChatStore();
+  const liveVoice = useLiveVoiceStore();
   const [input, setInput] = useState('');
   const [contextModalOpen, setContextModalOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const loadTokenRef = useRef(0);
+
+  const isLiveActive =
+    liveVoice.status === 'connecting' ||
+    liveVoice.status === 'listening' ||
+    liveVoice.status === 'searching_notes' ||
+    liveVoice.status === 'speaking';
+  const showLivePanel = isLiveActive || liveVoice.sleeping || liveVoice.status === 'error';
+  const controlsLocked = session.isSending || isLiveActive;
+
+  // Sesli oturum yeni bir konuşma oluşturduysa URL'i güncelle.
+  useEffect(() => {
+    if (
+      isLiveActive &&
+      liveVoice.conversationId !== null &&
+      paramConvId !== liveVoice.conversationId
+    ) {
+      navigate(`/assistant/${liveVoice.conversationId}`, { replace: true });
+    }
+  }, [isLiveActive, liveVoice.conversationId, paramConvId, navigate]);
+
+  // Sayfadan çıkıldığında aktif mikrofon / WebSocket bağlantısını kapat.
+  useEffect(() => {
+    return () => {
+      const currentStatus = liveVoiceStore.getSnapshot().status;
+      if (currentStatus !== 'idle') {
+        void liveVoiceStore.stop();
+      }
+    };
+  }, []);
 
   const conversationsQuery = useQuery({
     queryKey: queryKeys.chat.conversations,
@@ -80,10 +114,10 @@ export function AssistantPage() {
     }
   }, [paramConvId, loadConversation]);
 
-  // Mesaj listesi büyüdüğünde veya yükleme durumu değiştiğinde en alta kaydır.
+  // Mesaj listesi büyüdüğünde veya yükleme/canlı altyazı değiştiğinde en alta kaydır.
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
-  }, [session.messages.length, session.isSending]);
+  }, [session.messages.length, session.isSending, liveVoice.userCaption, liveVoice.assistantCaption]);
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => chatApi.deleteConversation(id),
@@ -107,8 +141,17 @@ export function AssistantPage() {
     },
   });
 
+  const handleStartLiveVoice = () => {
+    if (controlsLocked) return;
+    const current = chatStore.getState();
+    void liveVoiceStore.start({
+      conversationId: current.conversationId,
+      pageIds: current.selectedPageIds,
+    });
+  };
+
   const handleSelectConversation = (id: number) => {
-    if (session.isSending) return;
+    if (controlsLocked) return;
     if (id === session.conversationId && session.loadingConversationId === null) {
       if (paramConvId !== id) navigate(`/assistant/${id}`);
       return;
@@ -118,7 +161,7 @@ export function AssistantPage() {
   };
 
   const handleStartNewChat = () => {
-    if (session.isSending) return;
+    if (controlsLocked) return;
     loadTokenRef.current += 1;
     chatStore.startNewChat();
     if (rawConvId !== undefined) {
@@ -127,7 +170,7 @@ export function AssistantPage() {
   };
 
   const handleClearChat = () => {
-    if (session.isSending) return;
+    if (controlsLocked) return;
     loadTokenRef.current += 1;
     chatStore.clearChat();
     if (rawConvId !== undefined) {
@@ -201,7 +244,7 @@ export function AssistantPage() {
         isLoading={conversationsQuery.isLoading}
         isError={conversationsQuery.isError}
         isDeleting={deleteMutation.isPending}
-        disabled={session.isSending}
+        disabled={controlsLocked}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onSelectConversation={handleSelectConversation}
@@ -238,7 +281,7 @@ export function AssistantPage() {
             <Button
               variant="secondary"
               size="sm"
-              disabled={session.isSending}
+              disabled={controlsLocked}
               leadingIcon={<BookOpen className="size-3.5" />}
               onClick={() => setContextModalOpen(true)}
             >
@@ -249,7 +292,7 @@ export function AssistantPage() {
               variant="ghost"
               size="sm"
               disabled={
-                session.isSending || (session.messages.length === 0 && session.conversationId === null)
+                controlsLocked || (session.messages.length === 0 && session.conversationId === null)
               }
               leadingIcon={<Eraser className="size-3.5" />}
               onClick={handleClearChat}
@@ -260,7 +303,7 @@ export function AssistantPage() {
             <Button
               variant="secondary"
               size="sm"
-              disabled={session.isSending}
+              disabled={controlsLocked}
               leadingIcon={<Plus className="size-3.5" />}
               onClick={handleStartNewChat}
             >
@@ -281,7 +324,10 @@ export function AssistantPage() {
                   <Skeleton className="h-24 w-4/5 rounded-sheet" />
                 </div>
               </div>
-            ) : session.messages.length === 0 && !session.isSending ? (
+            ) : session.messages.length === 0 &&
+              !session.isSending &&
+              !liveVoice.userCaption &&
+              !liveVoice.assistantCaption ? (
               <div className="my-6 rounded-sheet bg-sheet shadow-sheet sm:my-12">
                 <EmptyState
                   icon={<MessagesSquare />}
@@ -308,6 +354,10 @@ export function AssistantPage() {
                 {session.messages.map((msg) => (
                   <MessageBubble key={msg.id} message={msg} />
                 ))}
+                <LiveTranscriptBubbles
+                  userCaption={liveVoice.userCaption}
+                  assistantCaption={liveVoice.assistantCaption}
+                />
                 {session.isSending && <AssistantThinkingBubble />}
               </>
             )}
@@ -315,31 +365,52 @@ export function AssistantPage() {
           </div>
         </div>
 
-        {/* Alt mesaj yazma alanı */}
+        {/* Alt mesaj yazma veya canlı ses kontrol alanı */}
         <footer className="border-t border-rule bg-paper px-3.5 py-3 sm:px-6 sm:py-4">
-          <form
-            onSubmit={handleFormSubmit}
-            className="mx-auto flex max-w-3xl items-end gap-2.5 rounded-sheet bg-sheet p-2 shadow-sheet focus-within:shadow-[0_0_0_2px_var(--color-quink)]"
-          >
-            <textarea
-              name="chat-message"
-              rows={2}
-              aria-label="Mesajınız"
-              placeholder="Sorunuzu yazın… (Göndermek için Enter, alt satır için Shift+Enter)"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={session.isSending || isLoadingMessages}
-              className="max-h-40 min-h-[2.75rem] flex-1 resize-y bg-transparent px-2.5 py-2 text-[0.95rem] leading-relaxed text-ink placeholder:text-pencil focus:outline-none focus-visible:shadow-none focus-visible:outline-none disabled:cursor-not-allowed disabled:text-graphite"
+          {showLivePanel ? (
+            <LiveVoicePanel
+              state={liveVoice}
+              onToggleMute={() => void liveVoiceStore.toggleMute()}
+              onStop={() => void liveVoiceStore.stop()}
+              onRetry={handleStartLiveVoice}
+              onDismissError={() => liveVoiceStore.clearError()}
             />
-            <Button
-              type="submit"
-              disabled={!input.trim() || session.isSending || isLoadingMessages}
-              leadingIcon={<SendHorizontal className="size-4" />}
+          ) : (
+            <form
+              onSubmit={handleFormSubmit}
+              className="mx-auto flex max-w-3xl items-end gap-2 rounded-sheet bg-sheet p-2 shadow-sheet focus-within:shadow-[0_0_0_2px_var(--color-quink)] sm:gap-2.5"
             >
-              Gönder
-            </Button>
-          </form>
+              <textarea
+                name="chat-message"
+                rows={2}
+                aria-label="Mesajınız"
+                placeholder="Sorunuzu yazın… (Göndermek için Enter, alt satır için Shift+Enter)"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                disabled={session.isSending || isLoadingMessages}
+                className="max-h-40 min-h-[2.75rem] flex-1 resize-y bg-transparent px-2.5 py-2 text-[0.95rem] leading-relaxed text-ink placeholder:text-pencil focus:outline-none focus-visible:shadow-none focus-visible:outline-none disabled:cursor-not-allowed disabled:text-graphite"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={controlsLocked || isLoadingMessages}
+                leadingIcon={<Mic className="size-4 text-quink" />}
+                onClick={handleStartLiveVoice}
+                aria-label="Sesli Konuş"
+                title="Sesli Konuş"
+              >
+                <span className="hidden sm:inline">Sesli</span>
+              </Button>
+              <Button
+                type="submit"
+                disabled={!input.trim() || session.isSending || isLoadingMessages}
+                leadingIcon={<SendHorizontal className="size-4" />}
+              >
+                Gönder
+              </Button>
+            </form>
+          )}
         </footer>
       </section>
 
