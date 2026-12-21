@@ -133,8 +133,14 @@ export function GuideModal({ open, onClose }: { open: boolean; onClose: () => vo
               Belirli notlara odaklanmak için “Not Seç” ile notları işaretle; asistan yalnızca bu
               notları ve eklerini kullanır.
             </Item>
+            <Item title="Canlı Sesli Asistan">
+              Mesaj kutusunun yanındaki “Sesli” düğmesiyle gerçek zamanlı konuşabilirsin. Konuşurken
+              asistanın sözünü kesip araya girebilir, “Sessize Al” ile bekletebilir ve canlı
+              altyazıyı takip edebilirsin; tüm turlar sohbet geçmişine otomatik kaydedilir.
+            </Item>
             <Item title="Sohbet geçmişi">
-              Sohbetlerin kaydedilir; soldaki listeden eski sohbetlere dönebilir veya silebilirsin.
+              Yazılı ve sesli sohbetlerin aynı listede kaydedilir; soldan eski sohbetlere dönebilir
+              veya silebilirsin.
             </Item>
           </ul>
         )}
