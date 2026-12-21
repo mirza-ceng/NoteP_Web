@@ -463,8 +463,10 @@ export function createLiveVoiceClient(
     });
 
     try {
+      const requestedConversationId =
+        options.conversationId !== undefined ? options.conversationId : snapshot.conversationId;
       const liveSession = await deps.createLiveSession({
-        conversationId: options.conversationId ?? snapshot.conversationId,
+        conversationId: requestedConversationId,
         pageIds: lastPageIds,
         voiceName: lastVoiceName,
       });
@@ -587,6 +589,7 @@ export function createLiveVoiceClient(
     await cleanupTransport();
     emit({
       status: 'idle',
+      conversationId: null,
       muted: false,
       micLevel: 0,
       userCaption: '',
